@@ -52,8 +52,12 @@ export interface HomeView {
   tasks: Array<SetupTask>; // ≤ 4, most important first; empty once everything is set up
 }
 
-/** Something the owner still has to do; the client words it and links to where it is done. */
-export type SetupTask = { kind: 'connectRouter' } | { kind: 'nameDevices'; count: number };
+/** The storage guard's closed set of drive and power problems (/run/leon-storage/guard.json). */
+export const STORAGE_ISSUES = ['lowVoltage', 'recovering', 'diskMissing', 'diskSeveral', 'diskUnsupported', 'diskCheckFailed', 'diskAdopted'] as const;
+export type StorageIssue = (typeof STORAGE_ISSUES)[number];
+
+/** Something the owner still has to do (or, for diskAdopted, should know); the client words it and links to where it is done. */
+export type SetupTask = { kind: 'storage'; code: StorageIssue; since: number } | { kind: 'connectRouter' } | { kind: 'nameDevices'; count: number };
 
 export interface PiHoleView {
   blocking: 'enabled' | 'paused';
@@ -229,11 +233,18 @@ export function parseHome(value: unknown): HomeView {
     },
     tablet: nullable(root.tablet, parseTablet),
     links: parseLinks(root.links),
-    tasks: optionalList(root.tasks, 4).map(parseTask),
+    tasks: optionalList(root.tasks, 4).map(task => parseTask(task, now)),
   };
 }
-function parseTask(value: unknown): SetupTask {
+function parseTask(value: unknown, now: number): SetupTask {
   const root = record(value),
-    kind = oneOf(root.kind, ['connectRouter', 'nameDevices']);
-  return kind === 'connectRouter' ? { kind } : { kind, count: number(root.count, 1, 999) };
+    kind = oneOf(root.kind, ['storage', 'connectRouter', 'nameDevices']);
+  switch (kind) {
+    case 'storage':
+      return { kind, code: oneOf(root.code, STORAGE_ISSUES), since: unixSeconds(root.since, now) };
+    case 'connectRouter':
+      return { kind };
+    case 'nameDevices':
+      return { kind, count: number(root.count, 1, 999) };
+  }
 }

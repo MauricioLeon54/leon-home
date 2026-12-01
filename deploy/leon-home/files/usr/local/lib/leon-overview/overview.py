@@ -132,6 +132,7 @@ APP_ROUTES = frozenset(
         '/settings/raspberry/performance',
         '/settings/raspberry/power',
         '/settings/dns',
+        '/settings/notifications',
     }
 )
 TOKEN_SECONDS = 3600
@@ -1504,9 +1505,67 @@ def router_link(devices):
 UNNAMED_RECENT_SECONDS = 86400
 
 
+# Written by the root storage guard (0644); absent when that feature is not installed.
+STORAGE_GUARD = '/run/leon-storage/guard.json'
+STORAGE_GUARD_MAX_BYTES = 16_384
+STORAGE_GUARD_MAX_AGE_SECONDS = 120
+STORAGE_ISSUES = frozenset(
+    {
+        'lowVoltage',
+        'recovering',
+        'diskMissing',
+        'diskSeveral',
+        'diskUnsupported',
+        'diskCheckFailed',
+        'diskAdopted',
+    }
+)
+# A replaced drive is news, not a problem: it is mentioned for one day.
+ADOPTED_NOTICE_SECONDS = 86400
+
+
+def unix_seconds(value):
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 4_102_444_800
+
+
+def storage_task(now):
+    """The current storage guard issue as a setup task; None when absent, malformed or stale."""
+    try:
+        with open(STORAGE_GUARD, 'rb') as handle:
+            raw = handle.read(STORAGE_GUARD_MAX_BYTES + 1)
+        if len(raw) > STORAGE_GUARD_MAX_BYTES:
+            return None
+        value = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if (
+        not isinstance(value, dict)
+        or set(value) != {'schemaVersion', 'at', 'issue'}
+        or type(value['schemaVersion']) is not int
+        or value['schemaVersion'] != 1
+        or not unix_seconds(value['at'])
+        # A stopped guard must not keep stale claims on screen; 30 s allows clock skew.
+        or not -30 <= now - value['at'] <= STORAGE_GUARD_MAX_AGE_SECONDS
+    ):
+        return None
+    issue = value['issue']
+    if (
+        not isinstance(issue, dict)
+        or set(issue) != {'code', 'since'}
+        or issue['code'] not in STORAGE_ISSUES
+        or not unix_seconds(issue['since'])
+        or issue['since'] > value['at']
+    ):
+        return None
+    if issue['code'] == 'diskAdopted' and now - issue['since'] >= ADOPTED_NOTICE_SECONDS:
+        return None
+    return {'kind': 'storage', 'code': issue['code'], 'since': issue['since']}
+
+
 def setup_tasks(data, now):
     """What the owner still has to do, most important first; empty once everything is set up."""
-    tasks = []
+    storage = storage_task(now)
+    tasks = [storage] if storage else []
     try:
         telemetry = router_telemetry.read(now)
     except (OSError, ValueError, KeyError, TypeError):
@@ -2146,6 +2205,50 @@ def storage_accounts():
         and isinstance(row.get('password'), str)
         and ACCOUNT_PASSWORD.fullmatch(row['password'])
     ]
+
+
+# Optional, administrator-written, root:leon-overview 0640: the owner's ntfy phone subscription.
+# {"server": "https://pi.example.ts.net:8443", "topic": "...", "user": "...", "password": "..."}
+NOTIFICATIONS = '/etc/leon-overview/notifications.json'
+NTFY_SERVER = re.compile(
+    r'https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,8}'
+    r'(:[1-9][0-9]{0,4})?'
+)
+NTFY_TOPIC = re.compile(r'[A-Za-z0-9_-]{1,64}')
+
+
+def notification_subscription():
+    """Validated ntfy sign-in for the owner's phone; None when absent, open to others or invalid."""
+    try:
+        with open(NOTIFICATIONS, encoding='utf-8') as handle:
+            if os.fstat(handle.fileno()).st_mode & 0o007:
+                print('notifications ignored: file is open to other users', file=sys.stderr)
+                return None
+            value = json.loads(handle.read(4097)[:4096])
+    except (OSError, ValueError, RecursionError):
+        return None
+    patterns = {
+        'server': NTFY_SERVER,
+        'topic': NTFY_TOPIC,
+        'user': ACCOUNT_USER,
+        'password': ACCOUNT_PASSWORD,
+    }
+    if not isinstance(value, dict) or not all(
+        isinstance(value.get(key), str) and pattern.fullmatch(value[key])
+        for key, pattern in patterns.items()
+    ):
+        return None
+    return {key: value[key] for key in patterns}
+
+
+def notifications_view():
+    """GET /api/v1/notifications: the phone subscription without its password."""
+    subscription = notification_subscription()
+    return {
+        'subscription': {key: subscription[key] for key in ('server', 'topic', 'user')}
+        if subscription
+        else None
+    }
 
 
 def samba_shares():
@@ -3070,6 +3173,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with _lock:
                 view, names = home_view(_data), device_names(_data)
             return self.reply_json(200, {**view, 'filtering': dns_details(names)})
+        if path == '/api/v1/notifications':
+            return self.reply_json(200, notifications_view())
         if path == '/api/v1/hardware':
             with _lock:
                 data = dict(_data)
@@ -3190,6 +3295,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             '/api/v1/automation/settings',
             '/api/v1/storage/password',
             '/api/v1/storage/eject',
+            '/api/v1/notifications/password',
         )
         if guarded and (
             self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin')
@@ -3225,6 +3331,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.wake(login, length)
         if self.path == '/api/v1/storage/password':
             return self.storage_password(length)
+        if self.path == '/api/v1/notifications/password':
+            return self.notifications_password(length)
         if self.path == '/api/v1/storage/eject':
             self.rfile.read(length)
             answer = eject_drive()
@@ -3403,6 +3511,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 )
         return self.reply_json(
             404, {'status': 'unavailable', 'message': 'This password is not saved on this Pi.'}
+        )
+
+    def notifications_password(self, length):
+        """The ntfy phone password, only on the owner's request (gated above); never logged."""
+        try:
+            if (self.headers.get('Content-Type') or '').split(';', 1)[
+                0
+            ].strip() != 'application/json':
+                raise ValueError
+            if json.loads(self.rfile.read(length)) != {}:
+                raise ValueError
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid request.'})
+        subscription = notification_subscription()
+        if subscription is None:
+            return self.reply_json(
+                404, {'status': 'unavailable', 'message': 'This password is not saved on this Pi.'}
+            )
+        print('notifications password shown to owner', file=sys.stderr, flush=True)
+        return self.reply_json(
+            200, {'status': 'shown', 'message': '', 'password': subscription['password']}
         )
 
     def wake(self, login, length):

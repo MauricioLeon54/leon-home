@@ -164,12 +164,29 @@ for (const browserType of [chromium, webkit]) {
   });
 
   test(`${browserType.name()} Home lists pending setup and links to where it is done`, async () => {
-    const home = await start(browserType, () => 'applied', [{ kind: 'connectRouter' }, { kind: 'nameDevices', count: 3 }]);
+    const since = Math.floor(Date.now() / 1000) - 600;
+    const home = await start(browserType, () => 'applied', [{ kind: 'storage', code: 'lowVoltage', since }, { kind: 'connectRouter' }, { kind: 'nameDevices', count: 3 }]);
     try {
       await home.page.goto('https://leon.test/');
-      await home.page.getByText('2 to do').waitFor();
+      await home.page.getByText('3 to do').waitFor();
+      const first = home.page.locator('.group', { hasText: 'Pending' }).getByRole('link').first();
+      assert.match(await first.textContent(), /not getting enough power.*official Raspberry Pi power supply.*10 min ago/);
+      assert.equal(await first.getAttribute('href'), '/storage');
       assert.equal(await home.page.getByRole('link', { name: /Connect your router/ }).getAttribute('href'), '/network');
       assert.equal(await home.page.getByRole('link', { name: /Name 3 devices/ }).getAttribute('href'), '/network');
+      assert.deepEqual(home.errors, []);
+    } finally {
+      await home.close();
+    }
+  });
+
+  test(`${browserType.name()} a replaced drive is news, not a task`, async () => {
+    const home = await start(browserType, () => 'applied', [{ kind: 'storage', code: 'diskAdopted', since: Math.floor(Date.now() / 1000) - 60 }]);
+    try {
+      await home.page.goto('https://leon.test/');
+      await home.page.getByText('For your information').waitFor();
+      assert.equal(await home.page.getByText('The new drive is now in use instead of the old one.').count(), 1);
+      assert.equal(await home.page.getByText(/to do$/).count(), 0);
       assert.deepEqual(home.errors, []);
     } finally {
       await home.close();

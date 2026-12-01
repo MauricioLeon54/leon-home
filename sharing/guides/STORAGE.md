@@ -238,3 +238,48 @@ forward port 445 on the router.
   the disk and confirm that Samba listens on loopback and the share works through Tailscale Serve.
 - Keep an independent copy of irreplaceable files. To disable storage, stop and disable Samba
   and turn off the forwarder with `sudo tailscale serve --tcp=445 off`. Revoke the other household's grant. Existing files stay on the disk.
+
+## Plug & play and power protection
+
+`storage/guard.py` keeps the drive working without a person at the Pi. Install it after the
+`/srv/leon-storage` fstab entry works (it must name the drive by `UUID=`):
+
+```sh
+sudo sh install-guard.sh   # from the storage folder
+```
+
+Every 5 seconds it reads the power flags, the USB drives, the fstab entry and the mount:
+
+- **Low voltage.** While the supply is under-voltage it pauses the movie library, flushes and
+  remounts the drive read-only, so a USB reset cannot corrupt a write. After 10 minutes of stable
+  power it makes the drive writable again. An entry that is read-only in fstab stays read-only.
+- **New drive.** If the configured drive is absent and exactly one other USB data partition of the
+  same format is connected, it runs a read-only check (`fsck -n`), backs up `/etc/fstab` to
+  `/var/backups/fstab.leon-guard-*`, points the entry at the new UUID and mounts it. Samba,
+  Gerbera and the library start with the mount. It never chooses between several drives, never
+  changes a format and does not retry a drive that failed its check until it is reconnected.
+- **Known drive not mounted.** It asks systemd to mount it once a minute.
+
+The installer also adds `/etc/sysctl.d/90-leon-storage.conf`: a process stuck on a disk for
+5 minutes restarts the Pi (systemd's hardware watchdog already covers a frozen system), and a
+50 MB persistent journal, so the reason for a restart can be read afterwards with
+`journalctl -b -1`.
+
+### Alerts
+
+The guard sends each change, and the return to normal, through `/usr/local/bin/leon-notify` when
+it exists. Set it up like the LEÓN Home node's ntfy (docs/LEON-HOME-HISTORY.md, "Push alerts"):
+the Debian `ntfy` package on loopback behind Tailscale Serve `:8443`, deny-all, a publisher token
+in `/etc/leon-ntfy/{token,topic}` and one read-only user per phone. Write the phone's server,
+topic, user and password to `/etc/leon-overview/notifications.json` so **Settings → Phone
+alerts** guides the owner through the iPhone app. A LEÓN Home that watches this Pi with
+`provision.sh peer-voltage` also alerts its own owner, because the read-only monitor reports the
+guard's current issue (`storageGuard`).
+
+## Drive or power problem on Home
+
+When the storage guard is installed, the Home page lists its current problem first under
+Pending: low voltage (the drive was made read-only), power recovering, drive missing, several
+drives connected, an unsupported or failed new drive, or, for one day, a new drive that replaced
+the old one. Each row says what to do. Nothing is shown when the guard is not installed or has
+stopped writing its status.

@@ -7,6 +7,7 @@ import { renderAbout } from './pages/settings/about.js';
 import { renderDns } from './pages/settings/dns.js';
 import { renderSettings } from './pages/settings/index.js';
 import { renderLights } from './pages/settings/lights.js';
+import { renderNotifications } from './pages/settings/notifications.js';
 import { renderPerformance } from './pages/settings/performance.js';
 import { renderPower } from './pages/settings/power.js';
 import { renderRadios } from './pages/settings/radios.js';
@@ -32,6 +33,7 @@ export const ROUTES: ReadonlyArray<Route> = [
   { pattern: '/settings/about', tab: 'settings', title: t('About'), parent: '/settings', render: renderAbout },
   { pattern: '/settings/raspberry', tab: 'settings', title: 'Raspberry Pi', parent: '/settings', render: renderRaspberry },
   { pattern: '/settings/dns', tab: 'settings', title: t('DNS & filtering'), parent: '/settings', render: renderDns },
+  { pattern: '/settings/notifications', tab: 'settings', title: t('Phone alerts'), parent: '/settings', render: renderNotifications },
   { pattern: '/settings/raspberry/lights', tab: 'settings', title: t('Lights'), parent: '/settings/raspberry', render: renderLights },
   { pattern: '/settings/raspberry/usb', tab: 'settings', title: 'USB', parent: '/settings/raspberry', render: renderUsb },
   { pattern: '/settings/raspberry/radios', tab: 'settings', title: t('Radios'), parent: '/settings/raspberry', render: renderRadios },

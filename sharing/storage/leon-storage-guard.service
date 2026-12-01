@@ -1,0 +1,22 @@
+# Plug & play and power protection for the household USB drive (guard.py). Root: it remounts the
+# drive and edits only the /srv/leon-storage line of /etc/fstab. Install with install-guard.sh.
+[Unit]
+Description=LEÓN drive guard
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/leon-storage/guard.py
+Restart=always
+RestartSec=10
+RuntimeDirectory=leon-storage
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0755
+Nice=-5
+MemoryMax=64M
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

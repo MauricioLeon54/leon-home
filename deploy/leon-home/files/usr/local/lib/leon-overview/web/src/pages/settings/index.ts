@@ -18,6 +18,7 @@ export function renderSettings(context: RouteContext): PageView {
         list([
           { kind: 'navigation', title: 'Raspberry Pi', href: '/settings/raspberry' },
           { kind: 'navigation', title: t('DNS & filtering'), href: '/settings/dns' },
+          { kind: 'navigation', title: t('Phone alerts'), detail: t('Get alerts on your iPhone'), href: '/settings/notifications' },
         ]),
       ]),
       section({}, [list(network)]),

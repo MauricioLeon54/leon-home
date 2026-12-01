@@ -174,6 +174,12 @@ export function postHardware<K extends keyof HardwareActions>(path: K, body: Har
 export function postNetwork<K extends keyof NetworkActions>(path: K, body: NetworkActions[K], token: string): Promise<ActionResult> {
   return postJson(path, body, token);
 }
+/** The saved ntfy phone password, or the reason it is not available. Keep it in memory only. */
+export async function readNotificationsPassword(token: string): Promise<{ password: string } | { reason: string }> {
+  const result = await postJson('/api/v1/notifications/password', {}, token);
+  if (result.ok && result.outcome === 'shown') return { password: string(result.data.password, 128) };
+  return { reason: result.message || t('The password is not available') };
+}
 /** One saved drive password, or the reason it is not available. Keep it in memory only. */
 export async function readStoragePassword(body: StoragePasswordRequest, token: string): Promise<{ password: string } | { reason: string }> {
   const result = await postJson('/api/v1/storage/password', body, token);

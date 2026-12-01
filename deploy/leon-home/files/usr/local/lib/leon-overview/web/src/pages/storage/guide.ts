@@ -33,14 +33,14 @@ function drivesOf(view: StorageView): Array<Drive> {
   return [...own, ...view.peers.map(({ name, url }) => ({ name, url, windowsHome: null, windowsAway: windowsAddress(url) }))];
 }
 
-function valueRow(label: string, value: string, copyLabel: string, isCode = true): HTMLElement {
+export function valueRow(label: string, value: string, copyLabel: string, isCode = true): HTMLElement {
   return h('div', { className: 'row guide-value' }, [
     h('span', { className: 'row-body' }, [h('span', { className: 'row-detail', text: label }), h(isCode ? 'code' : 'span', { className: isCode ? 'address' : 'row-title', text: value })]),
     copyButton(value, copyLabel, t('{0} copied', label)),
   ]);
 }
 
-function steps(items: ReadonlyArray<string>): HTMLElement {
+export function steps(items: ReadonlyArray<string>): HTMLElement {
   return h(
     'ol',
     { className: 'guide-steps' },
@@ -54,6 +54,14 @@ function addressesFor(drive: Drive, device: Device): Array<[label: string, value
   if (drive.windowsHome !== null) rows.push([t('Address at home'), drive.windowsHome]);
   if (drive.windowsAway !== null) rows.push([drive.windowsHome === null ? t('Address') : t('Address away from home'), drive.windowsAway]);
   return rows;
+}
+
+/** A password placeholder; the password is fetched only when Show is tapped. */
+export function hiddenPasswordRow(showLabel: string, focusKey: string, onShow: () => void): HTMLElement {
+  return h('div', { className: 'row guide-value' }, [
+    h('span', { className: 'row-body' }, [h('span', { className: 'row-detail', text: t('Password') }), h('span', { text: '••••••••' })]),
+    h('button', { className: 'copy-button', text: t('Show'), attrs: { 'type': 'button', 'aria-label': showLabel }, dataset: { focusKey }, on: { click: onShow } }),
+  ]);
 }
 
 const CONNECT_STEPS: Record<Exclude<Device, 'tv'>, ReadonlyArray<string>> = {
@@ -115,16 +123,7 @@ export function renderGuide(context: RouteContext): PageView {
     return [
       valueRow(t('User'), account.user, t('Copy the user for {0}', account.drive)),
       password === undefined
-        ? h('div', { className: 'row guide-value' }, [
-            h('span', { className: 'row-body' }, [h('span', { className: 'row-detail', text: t('Password') }), h('span', { text: '••••••••' })]),
-            h('button', {
-              className: 'copy-button',
-              text: t('Show'),
-              attrs: { 'type': 'button', 'aria-label': t('Show the password for {0}', account.drive) },
-              dataset: { focusKey: `show-${key}` },
-              on: { click: () => void reveal(account, key, controls) },
-            }),
-          ])
+        ? hiddenPasswordRow(t('Show the password for {0}', account.drive), `show-${key}`, () => void reveal(account, key, controls))
         : valueRow(t('Password · hides after 1 minute'), password, t('Copy the password for {0}', account.drive)),
     ];
   }
