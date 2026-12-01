@@ -1,4 +1,7 @@
 import importlib.util
+import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -168,6 +171,32 @@ class AlertTests(unittest.TestCase):
             'diskAdopted',
         ):
             self.assertTrue(guard.alert(None, code))
+
+    def test_an_eject_from_the_panel_is_confirmed_calmly(self):
+        self.assertEqual(guard.alert(None, 'diskMissing', ejected=True), guard.EJECTED)
+        self.assertEqual(guard.alert(None, 'diskMissing'), guard.MESSAGES['diskMissing'])
+        self.assertEqual(
+            guard.alert(None, 'lowVoltage', ejected=True), guard.MESSAGES['lowVoltage']
+        )
+
+    def test_recent_successful_eject_only(self):
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'eject-result')
+            original = guard.EJECT_RESULT
+            guard.EJECT_RESULT = path
+            try:
+                self.assertFalse(guard.recently_ejected(0))
+                with open(path, 'w') as handle:
+                    json.dump({'status': 'ejected', 'message': ''}, handle)
+                changed = os.stat(path).st_mtime
+                self.assertTrue(guard.recently_ejected(changed + 5))
+                self.assertFalse(guard.recently_ejected(changed + guard.EJECT_RECENT_S + 1))
+                with open(path, 'w') as handle:
+                    json.dump({'status': 'busy', 'message': ''}, handle)
+                self.assertFalse(guard.recently_ejected(os.stat(path).st_mtime))
+            finally:
+                guard.EJECT_RESULT = original
 
     def test_resolved_once_and_quiet_when_unchanged(self):
         self.assertEqual(guard.alert('diskMissing', None), guard.RESOLVED)

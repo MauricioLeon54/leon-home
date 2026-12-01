@@ -53,6 +53,9 @@ MESSAGES = {
     'diskAdopted': 'Disco nuevo listo: las películas ya se ven en la TV y en Archivos.',
 }
 RESOLVED = 'Listo: el disco funciona normal otra vez.'
+EJECTED = 'Disco expulsado. Ya puedes desconectarlo; al volver a conectarlo se usa solo.'
+EJECT_RESULT = '/var/lib/leon-overview/eject-result'  # written by eject.sh for the panel
+EJECT_RECENT_S = 600
 
 
 def initial_state():
@@ -150,10 +153,13 @@ def decide(state, facts, now):
     return state, actions
 
 
-def alert(previous, current):
-    """The push text for an issue change, or None."""
+def alert(previous, current, ejected=False):
+    """The push text for an issue change, or None. A drive the owner just ejected from the panel
+    is missing on purpose: that gets a calm confirmation instead of the missing-drive warning."""
     if current == previous:
         return None
+    if current == 'diskMissing' and ejected:
+        return EJECTED
     if current:
         return MESSAGES[current]
     return RESOLVED if previous and previous != 'diskAdopted' else None
@@ -266,6 +272,17 @@ def write_status(state, now):
     write_atomic(STATUS, json.dumps({'schemaVersion': 1, 'at': int(now), 'issue': issue}), 0o644)
 
 
+def recently_ejected(now):
+    """True when eject.sh reported a successful eject in the last EJECT_RECENT_S seconds."""
+    try:
+        with open(EJECT_RESULT, 'rb') as handle:
+            changed = os.fstat(handle.fileno()).st_mtime
+            status = json.loads(handle.read(4096)).get('status')
+    except (OSError, ValueError, AttributeError):
+        return False
+    return status == 'ejected' and 0 <= now - changed <= EJECT_RECENT_S
+
+
 def notify(text):
     if not os.access(NOTIFY, os.X_OK):
         return
@@ -285,7 +302,7 @@ def main():
         for action in actions:
             state = execute(action, facts, state)
         write_status(state, now)
-        text = alert(previous, state['issue'])
+        text = alert(previous, state['issue'], recently_ejected(now))
         if text:
             print(f'issue {previous} -> {state["issue"]}', flush=True)
             notify(text)

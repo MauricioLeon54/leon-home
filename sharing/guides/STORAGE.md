@@ -268,9 +268,12 @@ The installer also adds `/etc/sysctl.d/90-leon-storage.conf`: a process stuck on
 ### Alerts
 
 The guard sends each change, and the return to normal, through `/usr/local/bin/leon-notify` when
-it exists. Set it up like the LEÓN Home node's ntfy (docs/LEON-HOME-HISTORY.md, "Push alerts"):
-the Debian `ntfy` package on loopback behind Tailscale Serve `:8443`, deny-all, a publisher token
-in `/etc/leon-ntfy/{token,topic}` and one read-only user per phone. Write the phone's server,
+it exists: a small script that posts the message with the publisher token to the local ntfy
+topic. Set up ntfy with the Debian `ntfy` package listening on `127.0.0.1:2586` behind Tailscale
+Serve `:8443` (tailnet only), `auth-default-access: deny-all`, `upstream-base-url:
+https://ntfy.sh` for iPhone push, a write-only publisher with a token in
+`/etc/leon-ntfy/{token,topic}` (root, `0600`) and one read-only user per phone. After
+**Eject** in the panel, the alert confirms the eject instead of warning that the drive is missing. Write the phone's server,
 topic, user and password to `/etc/leon-overview/notifications.json` so **Settings → Phone
 alerts** guides the owner through the iPhone app. A LEÓN Home that watches this Pi with
 `provision.sh peer-voltage` also alerts its own owner, because the read-only monitor reports the
