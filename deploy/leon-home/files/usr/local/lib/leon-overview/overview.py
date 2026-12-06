@@ -1019,6 +1019,181 @@ def list_label(entry):
     return str(entry.get('address', '')).removeprefix('https://').removeprefix('http://')[:100]
 
 
+# Blocklists the panel switches for everyone (Pi-hole group Default). Closed set: the phone sends a
+# key, never an address. PRO++ contains PRO; both stay separate so a household chooses its level.
+PROTECTION_LISTS = {  # display order
+    'threats': 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt',
+    'recommended': 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt',
+    'strict': 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.plus.txt',
+    'basic': 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
+    'webAds': 'https://v.firebog.net/hosts/Easylist.txt',
+    'webPrivacy': 'https://v.firebog.net/hosts/Easyprivacy.txt',
+}
+PROTECTION_COMMENT = 'Switched on from the LEÓN panel'
+# Hosts the HaGeZi lists block that real apps need (checked against two homes' traffic on
+# 2026-12-05): Instagram's API, WhatsApp, Intercom chat, TikTok messages and security SDK, email
+# links, Huawei phone services, banking-app protection, Waze in other apps, checkout anti-fraud.
+COMPATIBILITY_COMMENT = 'LEÓN compatibility: keeps an app working with stricter lists'
+COMPATIBILITY_EXACT = (
+    'graph.instagram.com',
+    'graph-fallback.instagram.com',
+    'dit.whatsapp.net',
+    'nexus-websocket-a.intercom.io',
+    'frontier.tiktokv.com',
+    'mssdk22-normal-alisg.tiktokv.com',
+    'click.revolut.com',
+    'grs.dbankcloud.com',
+    'grs.dbankcloud.cn',
+    'grs.dbankcloud.asia',
+    'grs.dbankcloud.eu',
+    'dnkeeper.platform.dbankcloud.com',
+    'connect-dra.dbankcloud.cn',
+    'analytics.appdome.com',
+    'sdk.waze.com',
+)
+COMPATIBILITY_REGEX = (
+    r'(\.|^)forter\.com$',
+    r'(\.|^)signifyd\.com$',
+    r'(\.|^)verisoul\.ai$',
+    r'(\.|^)securetheorem\.com$',
+)
+NEEDS_COMPATIBILITY = frozenset(('recommended', 'strict'))
+GRAVITY_TIMEOUT_SECONDS = 900  # per read; Gravity streams progress while it downloads
+_gravity_lock = threading.Lock()  # one background download at a time
+
+
+def allow_source(comment):
+    if comment == PANEL_ALLOW_COMMENT:
+        return 'panel'
+    if comment == SELF_REPAIR_ALLOW_COMMENT:
+        return 'selfRepair'
+    # Also the dated comments of the first, hand-applied compatibility entries.
+    if str(comment or '').startswith('LEÓN') and 'compatibility' in str(comment):
+        return 'compatibility'
+    return 'other'
+
+
+def protection_entry(lists, key):
+    return next((entry for entry in lists if entry.get('address') == PROTECTION_LISTS[key]), None)
+
+
+def is_protection_on(entry):
+    return bool(entry and entry.get('enabled') and 0 in (entry.get('groups') or []))
+
+
+def protection_view(lists):
+    """Each switchable list: on for everyone, its size and download state."""
+    updating = _gravity_lock.locked()
+    return [
+        {
+            'key': key,
+            'isOn': is_protection_on(entry),
+            'entries': int(entry.get('number') or 0) if entry else 0,
+            'state': list_state(entry) if entry else 'off',
+            'isUpdating': updating,
+        }
+        for key in PROTECTION_LISTS
+        for entry in (protection_entry(lists, key),)
+    ]
+
+
+def add_compatibility(api):
+    """Allow entries for everyone; an existing entry is left as it is."""
+    for kind, domains in (('exact', COMPATIBILITY_EXACT), ('regex', COMPATIBILITY_REGEX)):
+        for domain in domains:
+            try:
+                api.call(
+                    'POST',
+                    f'/api/domains/allow/{kind}',
+                    {'domain': domain, 'comment': COMPATIBILITY_COMMENT, 'groups': [0]},
+                )
+            except urllib.error.HTTPError as error:
+                if error.code not in (400, 409):
+                    raise
+
+
+def run_gravity():
+    """Download newly switched-on lists. Holds _gravity_lock, taken by start_gravity()."""
+    try:
+        with PiHole() as api:
+            request = urllib.request.Request(  # noqa: S310 fixed loopback Pi-hole origin
+                PIHOLE + '/api/action/gravity', method='POST', headers={'sid': api.sid}
+            )
+            with api.opener.open(request, timeout=GRAVITY_TIMEOUT_SECONDS) as response:
+                while response.read(65536):
+                    pass
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(
+            f'gravity after a list switch failed: {type(error).__name__}',
+            file=sys.stderr,
+            flush=True,
+        )
+    finally:
+        _gravity_lock.release()
+
+
+def start_gravity():
+    if _gravity_lock.acquire(blocking=False):
+        threading.Thread(target=run_gravity, name='gravity', daemon=True).start()
+
+
+def set_protection(key, enabled):
+    """Switch one catalog list for everyone, verified by readback. A list Pi-hole has not
+    downloaded yet is fetched in the background; the page shows it updating meanwhile."""
+    if not _dns_action_lock.acquire(blocking=False):
+        return 409, {'status': 'refused', 'message': 'Another DNS change is in progress.'}
+    path = '/api/lists/' + urllib.parse.quote(PROTECTION_LISTS[key], safe='') + '?type=block'
+    needs_gravity = False
+    try:
+        with PiHole() as api:
+            entry = protection_entry(api.call('GET', '/api/lists?type=block')['lists'], key)
+            if enabled:
+                if entry is None:
+                    api.call(
+                        'POST',
+                        '/api/lists?type=block',
+                        {
+                            'address': PROTECTION_LISTS[key],
+                            'comment': PROTECTION_COMMENT,
+                            'groups': [0],
+                            'enabled': True,
+                        },
+                    )
+                    needs_gravity = True
+                else:
+                    groups = sorted({*(entry.get('groups') or []), 0})
+                    api.call(
+                        'PUT',
+                        path,
+                        {'groups': groups, 'enabled': True, 'comment': entry.get('comment')},
+                    )
+                    needs_gravity = int(entry.get('number') or 0) == 0
+                if key in NEEDS_COMPATIBILITY:
+                    add_compatibility(api)
+            elif entry is not None:
+                # Other groups (for example a stricter device group) keep the list.
+                others = [group for group in entry.get('groups') or [] if group != 0]
+                api.call(
+                    'PUT',
+                    path,
+                    {
+                        'groups': others or [0],
+                        'enabled': bool(others),
+                        'comment': entry.get('comment'),
+                    },
+                )
+            after = protection_entry(api.call('GET', '/api/lists?type=block')['lists'], key)
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return 503, {'status': 'unavailable', 'message': 'Pi-hole did not acknowledge the change.'}
+    finally:
+        _dns_action_lock.release()
+    if needs_gravity:
+        start_gravity()
+    if is_protection_on(after) == enabled:
+        return 200, {'status': 'applied', 'message': 'Pi-hole confirmed the change.'}
+    return 200, {'status': 'unverified', 'message': 'Pi-hole did not confirm the change.'}
+
+
 def list_state(entry):
     # Pi-hole list status: 1 updated, 2 unchanged, 3 download failed (cached copy), 4 failed.
     if not entry.get('enabled'):
@@ -1070,14 +1245,14 @@ def dns_details(device_labels=None):
             clients = api.call('GET', '/api/clients')['clients']
             gravity = api.call('GET', '/api/stats/summary')['gravity']
             activity = api.call('GET', '/api/history/clients?N=0')['clients']
+            companions = ipv6_companions(api)
         names = {group['id']: str(group['name'])[:60] for group in groups}
-        sources = {PANEL_ALLOW_COMMENT: 'panel', SELF_REPAIR_ALLOW_COMMENT: 'selfRepair'}
         return {
             'recentBlocked': recent_blocked(queries, names=device_labels),
             'allowed': [
                 {
                     'domain': entry['domain'],
-                    'source': sources.get(entry.get('comment'), 'other'),
+                    'source': allow_source(entry.get('comment')),
                     'addedAt': entry.get('date_added') or None,
                 }
                 for entry in allowed
@@ -1110,7 +1285,8 @@ def dns_details(device_labels=None):
                 for entry in lists
             ][:40],
             'listsUpdatedAt': gravity.get('last_update') or None,
-            'devices': filter_devices(activity, clients, time.time(), device_labels),
+            'protection': protection_view(lists),
+            'devices': filter_devices(activity, clients, time.time(), device_labels, companions),
         }
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -1118,6 +1294,8 @@ def dns_details(device_labels=None):
 
 # A device's filter pause is a Pi-hole client entry for its IP in a group without lists. Pi-hole
 # matches an IP entry before a MAC one, so removing the entry restores the device's usual groups.
+# With IPv6 DNS a device also asks from its IPv6 addresses: the pause covers the ones Pi-hole's
+# network table lists for the same MAC at that moment (a new temporary address is not covered).
 BYPASS_GROUP = 'LEÓN filter paused'
 BYPASS_PREFIX = 'LEÓN filter paused until '
 BYPASS_SECONDS = 1800
@@ -1137,6 +1315,30 @@ def is_filter_device(address):
     except ValueError:
         return False
     return parsed.is_private or parsed in ipaddress.IPv4Network('100.64.0.0/10')
+
+
+def is_lan_ipv6(address):
+    try:
+        parsed = ipaddress.IPv6Address(address)
+    except ValueError:
+        return False
+    return not (parsed.is_link_local or parsed.is_loopback or parsed.is_multicast)
+
+
+NETWORK_DEVICES = '/api/network/devices?max_devices=100&max_addresses=12'
+
+
+def ipv6_companions(api):
+    """IPv4 LAN address → the same device's IPv6 addresses, from Pi-hole's network table (MAC)."""
+    companions = {}
+    for device in api.call('GET', NETWORK_DEVICES)['devices'][:100]:
+        rows = [row for row in (device.get('ips') or [])[:12] if isinstance(row, dict)]
+        addresses = [str(row.get('ip')) for row in rows]
+        ipv6 = [address for address in addresses if is_lan_ipv6(address)]
+        for address in addresses:
+            if is_filter_device(address):
+                companions[address] = ipv6
+    return companions
 
 
 def device_filter_path(address):
@@ -1190,6 +1392,16 @@ def set_device_filter(address, paused, now=None):
             elif current is not None:
                 api.call('DELETE', path)
             after = first_entry(api, path, 'clients')
+            try:
+                for companion in ipv6_companions(api).get(address, []):
+                    pause_companion(api, companion, entry if paused else None)
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+                # The IPv4 change stands; its own readback decides the reply.
+                print(
+                    f'filter pause IPv6 mirror failed: {type(error).__name__}',
+                    file=sys.stderr,
+                    flush=True,
+                )
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return 503, {'status': 'unavailable', 'message': 'Pi-hole did not acknowledge the change.'}
     finally:
@@ -1197,6 +1409,21 @@ def set_device_filter(address, paused, now=None):
     if (after is not None and bypass_until(after) is not None) == paused:
         return 200, {'status': 'applied', 'message': 'Pi-hole confirmed the change.'}
     return 200, {'status': 'unverified', 'message': 'Pi-hole did not confirm the change.'}
+
+
+def pause_companion(api, address, entry):
+    """Mirror the pause on one IPv6 address of the device; never touches an owner's entry."""
+    path = device_filter_path(address)
+    current = first_entry(api, path, 'clients')
+    if current is not None and bypass_until(current) is None:
+        return
+    if entry is None:
+        if current is not None:
+            api.call('DELETE', path)
+    elif current is None:
+        api.call('POST', '/api/clients', {'client': address, **entry})
+    else:
+        api.call('PUT', path, entry)
 
 
 def expire_device_filters(now):
@@ -1211,17 +1438,24 @@ def expire_device_filters(now):
         print(f'filter pause expiry failed: {type(error).__name__}', file=sys.stderr, flush=True)
 
 
-def filter_devices(clients, entries, now, names=None):
+def filter_devices(clients, entries, now, names=None, companions=None):
     """The 20 busiest Pi-hole clients of the last day, with any pause this panel set. This Pi
-    itself (loopback, `pi.hole`) is left out: pausing it would only affect its own lookups."""
+    itself (loopback, `pi.hole`) is left out: pausing it would only affect its own lookups.
+    A device's IPv6 queries count towards its IPv4 row (companions: IPv4 → its IPv6 addresses)."""
     names = names or {}
+    companions = companions or {}
     paused = {str(e.get('client')): bypass_until(e) for e in entries if bypass_until(e)}
     owned = {str(e.get('client')) for e in entries if bypass_until(e) is None}
     rows = [
         {
             'address': address,
             'name': named_client({'name': value.get('name'), 'ip': address}, names),
-            'queries': int(value.get('total') or 0),
+            'queries': int(value.get('total') or 0)
+            + sum(
+                int((clients.get(other) or {}).get('total') or 0)
+                for other in companions.get(address, [])
+                if isinstance(clients.get(other), dict)
+            ),
             'pausedUntil': paused.get(address) if (paused.get(address) or 0) > now else None,
             'canPause': address not in owned,
         }
@@ -3343,6 +3577,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.dns_allowlist(length)
         if self.path == '/api/v1/dns/device-filter':
             return self.dns_device_filter(length)
+        if self.path == '/api/v1/dns/protection':
+            return self.dns_protection(length)
         # /network-map/port remains for the Mac app. The other /network-map/* actions
         # are deprecated aliases of /api/v1/network/* until external clients migrate.
         if self.path in ('/network-map/port', '/api/v1/network/port'):
@@ -3449,6 +3685,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (ValueError, UnicodeError, RecursionError):
             return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid domain.'})
         return self.reply_json(*change_allowlist(domain, self.path == '/api/v1/dns/allow'))
+
+    def dns_protection(self, length):
+        try:
+            content_type = (self.headers.get('Content-Type') or '').split(';', 1)[0].strip()
+            if content_type != 'application/json':
+                raise ValueError
+            request = json.loads(self.rfile.read(length))
+            if not isinstance(request, dict) or set(request) != {'list', 'enabled'}:
+                raise ValueError
+            key, enabled = request['list'], request['enabled']
+            if type(enabled) is not bool or not isinstance(key, str) or key not in PROTECTION_LISTS:
+                raise ValueError
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid list.'})
+        return self.reply_json(*set_protection(key, enabled))
 
     def dns_device_filter(self, length):
         try:

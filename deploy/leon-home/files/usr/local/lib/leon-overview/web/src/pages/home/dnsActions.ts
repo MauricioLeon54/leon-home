@@ -1,4 +1,5 @@
 import { postAction } from '../../api.js';
+import type { ProtectionKey } from '../../contracts/dns.js';
 import { t } from '../../i18n/index.js';
 import type { SwitchOutcome } from '../../ui/switch.js';
 import { showToast } from '../../ui/toast.js';
@@ -29,5 +30,7 @@ export const setDnsBlocking = (enabled: boolean, token: string): Promise<SwitchO
 export const allowDomain = (domain: string, token: string): Promise<SwitchOutcome> => run(() => postAction('/api/v1/dns/allow', { domain }, token), t('{0} unblocked', domain));
 export const removeAllowedDomain = (domain: string, token: string): Promise<SwitchOutcome> =>
   run(() => postAction('/api/v1/dns/unallow', { domain }, token), t('{0} follows the blocklists again', domain));
+export const setProtection = (list: ProtectionKey, enabled: boolean, title: string, token: string): Promise<SwitchOutcome> =>
+  run(() => postAction('/api/v1/dns/protection', { list, enabled }, token), enabled ? t('{0} on', title) : t('{0} off', title));
 export const setDeviceFilter = (address: string, name: string, paused: boolean, token: string): Promise<SwitchOutcome> =>
   run(() => postAction('/api/v1/dns/device-filter', { address, paused }, token), paused ? t('Filtering paused for {0}', name) : t('Filtering resumed for {0}', name));

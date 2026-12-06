@@ -1,4 +1,4 @@
-import type { AllowSource, FilteringView, ListState } from '../../contracts/dns.js';
+import type { AllowSource, FilteringView, ListState, ProtectionKey, ProtectionList } from '../../contracts/dns.js';
 import { h } from '../../core/dom.js';
 import { ago, clock, count } from '../../core/format.js';
 import { t } from '../../i18n/index.js';
@@ -8,17 +8,20 @@ import { emptyState } from '../../ui/empty.js';
 import { list, type ListRow } from '../../ui/list.js';
 import { card, section } from '../../ui/section.js';
 import type { StatusTone } from '../../ui/statusDot.js';
+import { createSwitch, type SwitchOutcome } from '../../ui/switch.js';
 
 export interface FilteringActions {
   isBusy: boolean;
   allow: (domain: string) => void;
   removeAllowed: (domain: string) => void;
   setDeviceFilter: (address: string, name: string, paused: boolean) => void;
+  setProtection: (key: ProtectionKey, enabled: boolean, title: string) => Promise<SwitchOutcome>;
 }
 
 const SOURCE_TEXT = {
   panel: () => t('Allowed from LEÓN'),
   selfRepair: () => t('Allowed by self-repair (essential)'),
+  compatibility: () => t('Kept working for an app (stricter lists)'),
   other: () => t('Allowed in Pi-hole'),
 } satisfies Record<AllowSource, () => string>;
 const LIST_TONE = { ok: 'good', cached: 'warn', failed: 'danger', off: 'idle' } satisfies Record<ListState, StatusTone>;
@@ -28,6 +31,74 @@ const LIST_TEXT = {
   failed: () => t('Not loaded'),
   off: () => t('Off'),
 } satisfies Record<ListState, () => string>;
+
+const PROTECTION_TEXT = {
+  threats: { title: () => t('Scams, malware and phishing'), detail: () => t('Blocks dangerous sites and known attack servers. Keep it on.') },
+  recommended: { title: () => t('Ads and trackers (recommended)'), detail: () => t('Blocks ads, tracking and app analytics with very few false alarms.') },
+  strict: { title: () => t('Stricter tracking protection'), detail: () => t('Also blocks more telemetry and ad networks. Includes the recommended list; an app may occasionally need an unblock.') },
+  basic: { title: () => t('Common ads and malware'), detail: () => t('A widely used base list. Rarely breaks anything.') },
+  webAds: { title: () => t('Ads on web pages'), detail: () => t('Ad servers used by websites.') },
+  webPrivacy: { title: () => t('Tracking on web pages'), detail: () => t('Trackers and analytics used by websites.') },
+} satisfies Record<ProtectionKey, { title: () => string; detail: () => string }>;
+const PROTECTION_SOURCE = {
+  threats: 'HaGeZi Threat Intelligence',
+  recommended: 'HaGeZi PRO',
+  strict: 'HaGeZi PRO++',
+  basic: 'StevenBlack',
+  webAds: 'EasyList',
+  webPrivacy: 'EasyPrivacy',
+} satisfies Record<ProtectionKey, string>;
+
+function protectionStatus(row: ProtectionList): string {
+  if (row.isOn && row.isUpdating && row.entries === 0) return t('Downloading…');
+  if (!row.isOn) return t('Off');
+  if (row.state === 'ok') return t('{0} sites blocked', count(row.entries));
+  return LIST_TEXT[row.state]();
+}
+
+async function confirmProtection(row: ProtectionList, enabled: boolean): Promise<boolean> {
+  if (enabled && row.key === 'strict')
+    return confirm({
+      title: t('Turn on stricter protection?'),
+      message: t('Every device gets more trackers blocked. If an app or site stops working, unblock it from Recently blocked.'),
+      confirmLabel: t('Turn on'),
+    });
+  if (!enabled && row.key === 'threats')
+    return confirm({ title: t('Turn off scam and malware protection?'), message: t('Devices could reach dangerous sites again.'), confirmLabel: t('Turn off'), tone: 'danger' });
+  return true;
+}
+
+function protectionSection(filtering: FilteringView, actions: FilteringActions): HTMLElement | null {
+  if (filtering.protection.length === 0) return null;
+  const rows: Array<ListRow> = filtering.protection.map(row => {
+    const title = PROTECTION_TEXT[row.key].title(),
+      toggle = createSwitch({
+        label: title,
+        checked: row.isOn,
+        isDisabled: actions.isBusy,
+        async onChange(requested) {
+          return (await confirmProtection(row, requested)) ? actions.setProtection(row.key, requested, title) : 'cancelled';
+        },
+      });
+    toggle.element.dataset.focusKey = `protection-${row.key}`;
+    return {
+      kind: 'switch',
+      leading: { kind: 'dot', tone: row.isOn ? LIST_TONE[row.state] : 'idle' },
+      title,
+      detail: `${PROTECTION_TEXT[row.key].detail()} ${PROTECTION_SOURCE[row.key]} · ${protectionStatus(row)}`,
+      control: toggle.element,
+    };
+  });
+  const on = filtering.protection.filter(row => row.isOn).length;
+  return section({ title: t('Protection'), meta: t('{0} of {1} on', on, filtering.protection.length), tone: on === 0 ? 'warn' : 'good' }, [
+    h('p', { className: 'note', text: t('Choose what Pi-hole blocks for every device at home. Changes apply in seconds; a list switched on for the first time downloads first, about a minute.') }),
+    list(rows),
+    h('p', {
+      className: 'note',
+      text: t('The recommended and stricter lists also keep a few hosts that apps need, such as Instagram, WhatsApp and checkout anti-fraud. They appear under Unblocked sites.'),
+    }),
+  ]);
+}
 
 /** Accepts a pasted address ("https://Site.com/page") and keeps only its host name. */
 export function domainFrom(text: string): string {
@@ -135,6 +206,7 @@ export function filteringSections(filtering: FilteringView | null, actions: Filt
   }));
   const failing = filtering.lists.filter(row => row.state === 'cached' || row.state === 'failed').length;
   return [
+    protectionSection(filtering, actions),
     section({ title: t('Unblock a site') }, [unblockForm(actions)]),
     section({ title: t('Recently blocked'), meta: t('Tap to unblock') }, [
       recentRows.length === 0 ? emptyState({ title: t('Nothing blocked recently'), detail: t('Blocked requests appear here as devices make them.') }) : list(recentRows),

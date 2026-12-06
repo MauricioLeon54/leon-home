@@ -51,7 +51,7 @@ function homeView(overrides = {}) {
   };
 }
 
-function filtering(allowed = [], paused = false) {
+function filtering(allowed = [], paused = false, strict = false) {
   const now = Math.floor(Date.now() / 1000);
   return {
     recentBlocked: [{ domain: 'ads.example.test', device: 'tv', at: now - 60, count: 3 }],
@@ -62,6 +62,11 @@ function filtering(allowed = [], paused = false) {
       { name: 'Samsung trackers', entries: 201, state: 'cached', updatedAt: now - 3600, groups: ['TV'] },
     ],
     listsUpdatedAt: now - 3600,
+    protection: [
+      { key: 'threats', isOn: true, entries: 876_394, state: 'ok', isUpdating: false },
+      { key: 'recommended', isOn: true, entries: 238_865, state: 'ok', isUpdating: false },
+      { key: 'strict', isOn: strict, entries: strict ? 252_892 : 0, state: strict ? 'ok' : 'off', isUpdating: false },
+    ],
     devices: [
       { address: '192.168.1.50', name: 'tv', queries: 540, pausedUntil: paused ? now + 1800 : null, canPause: true },
       { address: '192.168.1.20', name: 'mac', queries: 9, pausedUntil: null, canPause: false },
@@ -75,7 +80,7 @@ async function start(browserType, answer, tasks = []) {
   const page = await context.newPage();
   const errors = [],
     posts = [],
-    state = { allowed: [], paused: false, tasks };
+    state = { allowed: [], paused: false, strict: false, tasks };
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (message.type() === 'error' && !message.text().includes('Failed to load resource')) errors.push(message.text());
@@ -85,7 +90,13 @@ async function start(browserType, answer, tasks = []) {
       { pathname } = new URL(request.url());
     const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     if (pathname === '/leon/v1/session') return json(session);
-    if (pathname === '/leon/v1/dns') return json({ ...homeView(), filtering: filtering(state.allowed, state.paused) });
+    if (pathname === '/leon/v1/dns') return json({ ...homeView(), filtering: filtering(state.allowed, state.paused, state.strict) });
+    if (pathname === '/leon/v1/dns/protection') {
+      posts.push({ path: pathname, token: request.headers()['x-leon-token'], body: request.postDataJSON() });
+      const status = answer(pathname);
+      if (status === 'applied') state.strict = request.postDataJSON().enabled;
+      return json({ status });
+    }
     if (pathname === '/leon/v1/dns/device-filter') {
       posts.push({ path: pathname, token: request.headers()['x-leon-token'], body: request.postDataJSON() });
       const status = answer(pathname);
@@ -118,6 +129,22 @@ async function start(browserType, answer, tasks = []) {
 }
 
 for (const browserType of [chromium, webkit]) {
+  test(`${browserType.name()} DNS page switches stricter protection on after confirming`, async () => {
+    const app = await start(browserType, () => 'applied');
+    try {
+      await app.page.goto('https://leon.test/settings/dns');
+      await app.page.getByText('2 of 3 on').waitFor();
+      await app.page.getByText(/Blocks dangerous sites.*HaGeZi Threat Intelligence · .* sites blocked/).waitFor();
+      await app.page.getByRole('switch', { name: 'Stricter tracking protection' }).click();
+      await app.page.getByRole('button', { name: 'Turn on', exact: true }).click();
+      await app.page.getByText('3 of 3 on').waitFor();
+      assert.deepEqual(app.posts, [{ path: '/leon/v1/dns/protection', token: 'token-fixture', body: { list: 'strict', enabled: true } }]);
+      assert.deepEqual(app.errors, []);
+    } finally {
+      await app.close();
+    }
+  });
+
   test(`${browserType.name()} DNS page unblocks a recent domain and blocks it again after confirming`, async () => {
     const app = await start(browserType, () => 'applied');
     try {

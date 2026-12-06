@@ -1,4 +1,5 @@
 import type { Schedule } from './contracts.js';
+import type { ProtectionKey } from './contracts/dns.js';
 import type { HardwareActions } from './contracts/hardware.js';
 import type { AutomationSettingsRequest, StoragePasswordRequest } from './contracts/storage.js';
 import { record, string } from './decode.js';
@@ -114,6 +115,7 @@ interface ActionRequests extends HardwareActions, NetworkActions {
   '/api/v1/dns/allow': { domain: string };
   '/api/v1/dns/unallow': { domain: string };
   '/api/v1/dns/device-filter': { address: string; paused: boolean };
+  '/api/v1/dns/protection': { list: ProtectionKey; enabled: boolean };
 }
 async function send(path: string, body: unknown, token: string): Promise<{ httpStatus: number; ok: boolean; outcome: string; message: string; data: Record<string, unknown> }> {
   const controller = new AbortController(),
