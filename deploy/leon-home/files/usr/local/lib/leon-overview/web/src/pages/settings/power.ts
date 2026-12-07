@@ -20,6 +20,30 @@ async function restartService(io: HardwareIO, service: Service): Promise<void> {
   if (isConfirmed) await io.act('/api/v1/hardware/restart-service', { unit: service.unit });
 }
 
+async function sleepService(io: HardwareIO, service: Service, state: 'on' | 'off'): Promise<void> {
+  const label = serverText(service.label),
+    isConfirmed = await confirm(
+      state === 'on'
+        ? { title: t('Wake {0}?', label), message: t('{0} starts now and sleeps again after 30 minutes without use.', label), confirmLabel: t('Wake now') }
+        : { title: t('Put {0} to sleep?', label), message: t('Open pages disconnect. The next visit wakes it in about 15 seconds.'), confirmLabel: t('Sleep') }
+    );
+  if (isConfirmed) await io.act('/api/v1/hardware/sleep-service', { unit: service.unit, state });
+}
+
+function serviceRow(io: HardwareIO, service: Service): ListRow {
+  if (!service.canSleep) {
+    return { kind: 'action', title: t('Restart {0}', serverText(service.label)), detail: serverText(service.state), isDisabled: io.isUnavailable, onSelect: () => void restartService(io, service) };
+  }
+  const isAsleep = service.state === 'sleeping';
+  return {
+    kind: 'action',
+    title: isAsleep ? t('Wake {0}', serverText(service.label)) : t('Put {0} to sleep', serverText(service.label)),
+    detail: isAsleep ? t('Sleeping; wakes on the next visit') : t('Awake; sleeps after 30 minutes without use'),
+    isDisabled: io.isUnavailable,
+    onSelect: () => void sleepService(io, service, isAsleep ? 'on' : 'off'),
+  };
+}
+
 async function powerAction(io: HardwareIO, action: 'reboot' | 'shutdown'): Promise<void> {
   const isReboot = action === 'reboot',
     isConfirmed = await confirm({
@@ -36,13 +60,7 @@ export function renderPower(context: RouteContext): PageView {
   return hardwarePage(context, (view, io) => {
     const { rebootAllowedAt, rebootRequired } = view.power,
       isWaiting = rebootAllowedAt !== null && rebootAllowedAt * 1000 > Date.now(),
-      services: Array<ListRow> = view.services.map(service => ({
-        kind: 'action',
-        title: t('Restart {0}', serverText(service.label)),
-        detail: serverText(service.state),
-        isDisabled: io.isUnavailable,
-        onSelect: () => void restartService(io, service),
-      }));
+      services: Array<ListRow> = view.services.map(service => serviceRow(io, service));
     return [
       section({ title: t('Services') }, [list(services)]),
       section({ title: t('Power') }, [

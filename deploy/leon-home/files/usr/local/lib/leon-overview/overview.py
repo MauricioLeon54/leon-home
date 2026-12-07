@@ -64,6 +64,15 @@ GIT_ROOT = '/srv/git'
 NAMES_STATUS = '/var/lib/leon-names/status.json'
 TABLET_PEER_FILE = '/etc/leon-tablet/peer'
 TABLET_SUMMARY_FILE = '/var/lib/leon-tablet-phone/summary.json'
+MAC_DOCKER_FILE = '/var/lib/leon-tablet-phone/docker.json'
+MAC_STORAGE_FILE = '/var/lib/leon-tablet-phone/storage.json'
+# The phone's approval of one Mac cleanup plan. leon-tablet-ingest hands it back to the Mac, which
+# alone applies its own plan; nothing on this node runs a Mac command.
+CLEANUP_APPROVAL = os.path.join(
+    os.environ.get('STATE_DIRECTORY', '/var/lib/leon-overview'), 'mac-cleanup-approval.json'
+)
+CLEANUP_SECONDS = 86400
+ENDPOINTS_STATE = '/var/lib/leon-endpoints/state.json'
 ROUTER_CONTROL_SOCKET = '/run/leon-router/control.sock'
 ROUTER_UNLOCK_SOCKET = '/run/leon-router/unlock.sock'
 UNLOCK_OUTCOMES = frozenset(
@@ -143,6 +152,8 @@ SPEED_TESTS = '/var/lib/leon-speedtest/history.json'  # optional; leon-speedtest
 SECRET = os.urandom(32)
 VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'VERSION')
 VERSION = re.compile(r'[A-Za-z0-9][A-Za-z0-9 .+-]{0,39}')
+# 'sleeping'/'waking': idle or starting with its wake socket listening (collector.WAKE_SOCKETS).
+RUNNING_STATES = ('active', 'reloading', 'sleeping', 'waking')
 UNIT_LABELS = {
     'pihole-FTL': 'Pi-hole',
     'unbound': 'Encrypted DNS',
@@ -158,6 +169,8 @@ UNIT_LABELS = {
     'leon-router': 'Router monitor',
     'leon-n8n': 'Automation',
     'leon-overview-redirect': 'Short address',
+    'forgejo': 'Git server',
+    'leon-docmost': 'Team docs',
 }
 ASSETS = {
     '/brand/symbol.png': 'symbol-web.png',
@@ -335,10 +348,10 @@ def tablet_peer():
         return None
 
 
-def tablet_summary():
+def tablet_summary(path=None):
     """The Mac's last published tablet reading (validated by leon-tablet-ingest), or None."""
     try:
-        with open(TABLET_SUMMARY_FILE, encoding='utf-8') as handle:
+        with open(path or TABLET_SUMMARY_FILE, encoding='utf-8') as handle:
             stored = json.loads(handle.read(8192))
         return (
             stored
@@ -519,6 +532,9 @@ def sample():
         'peers': tailnet(),
         'tabletPeer': tablet_peer(),
         'tabletSummary': tablet_summary(),
+        'macDocker': tablet_summary(MAC_DOCKER_FILE),
+        'macStorage': tablet_summary(MAC_STORAGE_FILE),
+        'endpoints': endpoints_state(),
         'internet': internet,
         'modem': modem_reading(),
         'devices': devices,
@@ -849,6 +865,9 @@ def record_monitoring_facts(data):
     now = int(time.time())
     stored = data.get('tabletSummary') or {}
     summary = stored.get('summary') or {}
+    docker = (data.get('macDocker') or {}).get('summary') or {}
+    storage = (data.get('macStorage') or {}).get('summary') or {}
+    plan = storage.get('plan') or {}
     peer = data.get('tabletPeer')
     online = (
         next(
@@ -881,6 +900,12 @@ def record_monitoring_facts(data):
         if type(free) is int and type(total) is int and 0 <= free <= total and total > 0
         else None,
         'unnamedDevices': unnamed,
+        'dockerObservedAt': docker.get('observedAt'),
+        'dockerDiskPercent': docker.get('diskUsedPercent') if docker.get('running') else None,
+        'macStorageObservedAt': storage.get('observedAt'),
+        'macDiskFreePercent': storage.get('diskFreePercent'),
+        'cleanupPlanBytes': plan.get('totalBytes', 0) if storage else None,
+        'cleanupPendingSince': plan.get('pendingSince'),
         **dns_facts(data, now),
     }
     internet_health.save_json(
@@ -1561,7 +1586,7 @@ def problems(data):
     found += [
         UNIT_LABELS.get(u['name'], u['name']) + ' stopped'
         for u in host.get('units', [])
-        if u['state'] not in ('active', 'reloading')
+        if u['state'] not in RUNNING_STATES
     ]
     if host.get('failedUnits'):
         found.append(f'{host["failedUnits"]} failed services')
@@ -1722,6 +1747,158 @@ def tablet_view(data, now):
     }
 
 
+def docker_view(stored, now):
+    """The Mac's Docker development VM, counts only; None until the Mac has published one."""
+    if not stored:
+        return None
+    docker = stored['summary']
+    current = now - docker['observedAt'] <= SUMMARY_FRESH_SECONDS
+    disk = docker.get('diskUsedPercent')
+    full = disk is not None and disk > 80
+    if not docker['running']:
+        summary, tone = 'Stopped', 'unknown'
+    elif full or docker['unhealthy']:
+        summary, tone = 'Needs attention', 'warn'
+    else:
+        summary, tone = 'Running', 'good'
+    rows = []
+    if docker['running']:
+        rows.append(
+            tablet_row(
+                not full if current else None,
+                'Docker disk',
+                f'{disk}% used' if disk is not None else 'no reading',
+            )
+        )
+        rows.append(
+            tablet_row(
+                not docker['unhealthy'] if current else None,
+                'Containers',
+                f'{docker["containersRunning"]} of {docker["containersTotal"]} running'
+                + (f' · {docker["unhealthy"]} unhealthy' if docker['unhealthy'] else ''),
+            )
+        )
+    age = (
+        f'Read by the Mac {ago(docker["observedAt"], now=now)}'
+        if current
+        else f'Stale reading: last read by the Mac {ago(docker["observedAt"], now=now)}'
+    )
+    return {
+        'summary': summary if current else 'Last reading only',
+        'tone': tone if current else 'unknown',
+        'rows': rows,
+        'notes': [f'{age}. Manage it from LEÓN Labs on the Mac → Services.'],
+    }
+
+
+def cleanup_approval():
+    try:
+        with open(CLEANUP_APPROVAL, encoding='utf-8') as handle:
+            approval = json.loads(handle.read(1024))
+    except (OSError, ValueError):
+        return None
+    if (
+        isinstance(approval, dict)
+        and isinstance(approval.get('planId'), str)
+        and type(approval.get('approvedAt')) is int
+    ):
+        return approval
+    return None
+
+
+def fresh_plan(storage, now):
+    plan = storage.get('plan')
+    return plan if plan and 0 <= now - plan['plannedAt'] <= CLEANUP_SECONDS else None
+
+
+def cleanup_state(storage, approval, now):
+    """none, available, pending (approved, waiting for the Mac), applied or expired."""
+    plan = fresh_plan(storage, now)
+    if plan and approval and approval['planId'] == plan['planId']:
+        return 'pending' if 0 <= now - approval['approvedAt'] <= CLEANUP_SECONDS else 'expired'
+    if plan and plan['items']:
+        return 'available'
+    if approval and approval['planId'] == storage.get('lastAppliedPlanId'):
+        return 'applied'
+    return 'expired' if approval else 'none'
+
+
+def mac_storage_view(stored, approval, now):
+    """The Mac's storage summary for the phone: sizes and fixed category keys only."""
+    if not stored:
+        return None
+    storage = stored['summary']
+    plan = fresh_plan(storage, now)
+    return {
+        'observedAt': storage['observedAt'],
+        'isCurrent': now - storage['observedAt'] <= SUMMARY_FRESH_SECONDS,
+        'diskFreePercent': storage['diskFreePercent'],
+        'plan': {key: plan[key] for key in ('planId', 'plannedAt', 'totalBytes', 'items')}
+        if plan
+        else None,
+        'report': storage.get('report') or {},
+        'lastAppliedAt': storage.get('lastAppliedAt'),
+        'lastFreedMb': storage.get('lastFreedMb'),
+        'dockerLastTidyAt': storage.get('dockerLastTidyAt'),
+        'dockerLastFreedMb': storage.get('dockerLastFreedMb'),
+        'cleanup': cleanup_state(storage, approval, now),
+    }
+
+
+def approve_cleanup(plan_id, now):
+    """Record the owner's approval for the Mac's current plan; the Mac pulls and verifies it."""
+    stored = tablet_summary(MAC_STORAGE_FILE)
+    plan = fresh_plan(stored['summary'], now) if stored else None
+    if not plan or plan['planId'] != plan_id or not plan['items']:
+        return 409, {
+            'status': 'expired',
+            'message': 'This cleanup is no longer current. Wait for the Mac to plan again.',
+        }
+    internet_health.save_json(CLEANUP_APPROVAL, {'planId': plan_id, 'approvedAt': int(now)})
+    return 200, {
+        'status': 'pending',
+        'message': 'Approved. The Mac applies it on its next refresh while LEÓN Labs is open.',
+    }
+
+
+def endpoints_state():
+    """The endpoint monitor's bounded state (leon-endpoints), or None when it is not installed."""
+    try:
+        with open(ENDPOINTS_STATE, encoding='utf-8') as handle:
+            state = json.loads(handle.read(65536))
+    except (OSError, ValueError):
+        return None
+    return state if isinstance(state, dict) and isinstance(state.get('endpoints'), list) else None
+
+
+def endpoints_view(state, now):
+    """Name, status, latency and failure streak per configured endpoint; no URLs leave the node."""
+    if not state:
+        return None
+    rows = []
+    for entry in state['endpoints'][:16]:
+        if not isinstance(entry, dict) or not isinstance(entry.get('name'), str):
+            continue
+        history = [item for item in entry.get('history') or [] if isinstance(item, dict)][-12:]
+        rows.append(
+            {
+                'name': entry['name'][:64],
+                'ok': entry.get('ok') if isinstance(entry.get('ok'), bool) else None,
+                'status': entry.get('status') if type(entry.get('status')) is int else None,
+                'latencyMs': entry.get('latencyMs')
+                if type(entry.get('latencyMs')) is int
+                else None,
+                'failures': entry.get('failures') if type(entry.get('failures')) is int else 0,
+                'checkedAt': entry.get('checkedAt')
+                if type(entry.get('checkedAt')) is int
+                else None,
+                'history': [bool(item.get('ok')) for item in history],
+            }
+        )
+    at = state.get('at') if type(state.get('at')) is int else None
+    return {'at': at, 'isCurrent': at is not None and now - at <= 900, 'endpoints': rows}
+
+
 def router_link(devices):
     for device in devices or []:
         if not isinstance(device, dict) or device.get('role') != 'router':
@@ -1844,7 +2021,7 @@ def home_view(data, *, now=None):
         'status': {
             'issues': problems(data)[:32],
             'uptimeSeconds': snapshot.get('uptimeSeconds'),
-            'servicesRunning': sum(unit['state'] in ('active', 'reloading') for unit in units)
+            'servicesRunning': sum(unit['state'] in RUNNING_STATES for unit in units)
             if units
             else None,
             'servicesTotal': len(units) if units else None,
@@ -1890,7 +2067,7 @@ def home_view(data, *, now=None):
             {
                 'name': unit['name'],
                 'label': UNIT_LABELS.get(unit['name'], unit['name']),
-                'running': unit['state'] in ('active', 'reloading'),
+                'running': unit['state'] in RUNNING_STATES,
                 'state': unit['state'],
             }
             for unit in units[:64]
@@ -1938,6 +2115,9 @@ def home_view(data, *, now=None):
             ],
         },
         'tablet': tablet_view(data, now),
+        'macDocker': docker_view(data.get('macDocker'), now),
+        'macStorage': mac_storage_view(data.get('macStorage'), cleanup_approval(), now),
+        'endpoints': endpoints_view(data.get('endpoints'), now),
         'links': {'piholeAdmin': '/admin/', 'routerSettings': router_link(devices)},
         'tasks': setup_tasks(data, now),
     }
@@ -1984,7 +2164,7 @@ def device_action(mac, blocked):
 HARDWARE_SOCKET = '/run/leon-hardware/control.sock'
 HARDWARE_MAX_REPLY = 32768
 HARDWARE_UNITS = frozenset(
-    {'pihole-FTL', 'unbound', 'ntfy', 'smbd', 'leon-router', 'leon-n8n', 'leon-overview-redirect'}
+    {'pihole-FTL', 'unbound', 'ntfy', 'smbd', 'leon-router', 'leon-n8n', 'leon-docmost'}
 )
 HARDWARE_ACTIONS = {
     'led': ('led', {'name': ('ACT', 'PWR'), 'mode': ('on', 'off', 'auto')}),
@@ -1994,6 +2174,7 @@ HARDWARE_ACTIONS = {
     'radio': ('radio', {'kind': ('wifi', 'bluetooth'), 'state': ('on', 'off')}),
     'cpu-profile': ('cpuProfile', {'profile': ('balanced', 'powersave', 'performance')}),
     'restart-service': ('restartService', {'unit': HARDWARE_UNITS}),
+    'sleep-service': ('sleepService', {'unit': HARDWARE_UNITS, 'state': ('on', 'off')}),
     'power': ('power', {'action': ('reboot', 'shutdown'), 'confirm': None}),
 }
 HARDWARE_STATUSES = frozenset({'applied', 'pendingReboot', 'refused', 'unverified', 'invalid'})
@@ -2092,6 +2273,8 @@ def valid_hardware_state(state):
             and all(check(value[key]) for key, check in fields.items())
         )
 
+    SERVICE_ROW = {'unit': lambda part: part in HARDWARE_UNITS, 'label': text, 'state': text}
+
     def rows(value, maximum, check):
         return (
             isinstance(value, list) and len(value) <= maximum and all(check(row) for row in value)
@@ -2181,9 +2364,12 @@ def valid_hardware_state(state):
                 'services': lambda value: rows(
                     value,
                     len(HARDWARE_UNITS),
-                    lambda row: record(
-                        row,
-                        {'unit': lambda part: part in HARDWARE_UNITS, 'label': text, 'state': text},
+                    # canSleep is absent from helpers older than 2026-12-07.
+                    lambda row: (
+                        record(row, SERVICE_ROW)
+                        or record(
+                            row, {**SERVICE_ROW, 'canSleep': lambda part: isinstance(part, bool)}
+                        )
                     ),
                 ),
                 'power': lambda value: record(value, {'rebootAllowedAt': nullable_number}),
@@ -2232,6 +2418,7 @@ def hardware_view(data, *, helper_reply=None, now=None):
                 'unit': row['name'],
                 'label': UNIT_LABELS.get(row['name'], row['name']),
                 'state': row.get('state', 'unknown'),
+                'canSleep': False,  # controls need the helper, which this fallback lacks
             }
             for row in host.get('units', [])
             if row.get('name') in HARDWARE_UNITS
@@ -2240,7 +2427,12 @@ def hardware_view(data, *, helper_reply=None, now=None):
     }
     controls = {key: state[key] for key in fallback} if available else fallback
     controls['services'] = [
-        {**row, 'label': UNIT_LABELS.get(row['unit'], row['unit'])} for row in controls['services']
+        {
+            **row,
+            'label': UNIT_LABELS.get(row['unit'], row['unit']),
+            'canSleep': row.get('canSleep', False),
+        }
+        for row in controls['services']
     ]
     return {
         **controls,
@@ -3525,7 +3717,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(403, b'Forbidden', 'text/plain; charset=utf-8')
         if self.path.startswith('/api/v1/hardware/'):
             return self.hardware_control(login)
-        guarded = self.path.startswith(('/api/v1/network/', '/api/v1/dns/')) or self.path in (
+        guarded = self.path.startswith(
+            ('/api/v1/network/', '/api/v1/dns/', '/api/v1/mac/')
+        ) or self.path in (
             '/api/v1/automation/settings',
             '/api/v1/storage/password',
             '/api/v1/storage/eject',
@@ -3575,6 +3769,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.dns_blocking(length)
         if self.path in ('/api/v1/dns/allow', '/api/v1/dns/unallow'):
             return self.dns_allowlist(length)
+        if self.path == '/api/v1/mac/cleanup':
+            return self.mac_cleanup(length)
         if self.path == '/api/v1/dns/device-filter':
             return self.dns_device_filter(length)
         if self.path == '/api/v1/dns/protection':
@@ -3670,6 +3866,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.reply_json(
             *apply_blocking(self.path == '/api/v1/dns/resume', request.get('seconds'))
         )
+
+    def mac_cleanup(self, length):
+        try:
+            content_type = (self.headers.get('Content-Type') or '').split(';', 1)[0].strip()
+            if content_type != 'application/json':
+                raise ValueError
+            request = json.loads(self.rfile.read(length))
+            if not isinstance(request, dict) or set(request) != {'planId'}:
+                raise ValueError
+            plan_id = request['planId']
+            if not isinstance(plan_id, str) or not re.fullmatch(r'[0-9a-f]{16}', plan_id):
+                raise ValueError
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid cleanup.'})
+        return self.reply_json(*approve_cleanup(plan_id, int(time.time())))
 
     def dns_allowlist(self, length):
         try:
@@ -4126,8 +4337,46 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass  # no access log: request paths and logins stay out of the journal
 
 
+class RedirectHandler(http.server.BaseHTTPRequestHandler):
+    """http://leon.home.arpa/ → the HTTPS overview. Pi-hole resolves the short name to the
+    Tailscale address; no certificate authority signs a private name, so this listener only
+    redirects. It serves no content and reads no request body."""
+
+    server_version = 'leon-redirect'
+    sys_version = ''
+
+    def do_GET(self):
+        self.send_response(308)
+        self.send_header('Location', self.server.target)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+
+    do_HEAD = do_GET
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+def start_redirect(environ=os.environ, fd=3):  # 3 = SD_LISTEN_FDS_START
+    """Serves the short-name redirect on the port-80 socket that systemd passes
+    (leon-overview-redirect.socket binds it, so this process needs no privilege)."""
+    target = environ.get('REDIRECT_TARGET', '')
+    if not target.startswith('https://') or environ.get('LISTEN_FDS') != '1':
+        return None
+    if environ.get('LISTEN_PID') != str(os.getpid()):
+        return None
+    server = http.server.ThreadingHTTPServer(('', 0), RedirectHandler, bind_and_activate=False)
+    server.socket.close()
+    server.socket = socket.socket(fileno=fd)
+    server.target = target
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 if __name__ == '__main__':
     signal.signal(signal.SIGTERM, save_internet_and_exit)
+    start_redirect()
     threading.Thread(target=sampler, daemon=True).start()
     threading.Thread(target=keep_movies_warm, daemon=True).start()
     http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()

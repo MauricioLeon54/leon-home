@@ -45,12 +45,16 @@ export function servicesSection(view: HomeView): HTMLElement {
     stopped = services.filter(service => !service.running).length;
   return section({ title: t('Services'), meta: stopped ? t('{0} stopped', stopped) : services.length ? t('All {0} running', services.length) : t('No reading'), tone: stopped ? 'warn' : undefined }, [
     list(
-      services.map(service => ({
-        kind: 'value',
-        title: serverText(service.label),
-        leading: { kind: 'dot', tone: service.running ? 'good' : 'warn' },
-        ...(service.running ? {} : { value: serverText(service.state) }),
-      }))
+      services.map(service => {
+        const isAsleep = service.state === 'sleeping',
+          isWaking = service.state === 'waking';
+        return {
+          kind: 'value',
+          title: serverText(service.label),
+          leading: { kind: 'dot', tone: isAsleep || isWaking ? 'idle' : service.running ? 'good' : 'warn' },
+          ...(isAsleep ? { value: t('Sleeping') } : isWaking ? { value: t('Waking') } : service.running ? {} : { value: serverText(service.state) }),
+        };
+      })
     ),
   ]);
 }

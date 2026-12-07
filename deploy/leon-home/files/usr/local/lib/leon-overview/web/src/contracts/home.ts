@@ -1,4 +1,5 @@
 import { address, boolean, items, list, nullable, nullableNumber, number, oneOf, optionalList, record, string } from '../decode.js';
+import { type EndpointsView, type MacStorageView, parseEndpoints, parseMacStorage } from './macStorage.js';
 
 /**
  * GET /api/v1/home — the Home tab view model. This file is the wire contract: overview.py's
@@ -48,6 +49,9 @@ export interface HomeView {
     repositories: Array<{ name: string; branch: string; at: number }>; // ≤ 32
   };
   tablet: TabletView | null; // null: no tablet configured and no reading
+  macDocker: TabletView | null; // the Mac's Docker dev VM, same card shape; null until the Mac publishes
+  macStorage: MacStorageView | null; // null until the Mac publishes a storage reading
+  endpoints: EndpointsView | null; // null when the endpoint monitor is not installed
   links: { piholeAdmin: string; routerSettings: string | null }; // routerSettings: http://<private IPv4>/
   tasks: Array<SetupTask>; // ≤ 4, most important first; empty once everything is set up
 }
@@ -232,6 +236,9 @@ export function parseHome(value: unknown): HomeView {
       }),
     },
     tablet: nullable(root.tablet, parseTablet),
+    macDocker: nullable(root.macDocker, parseTablet),
+    macStorage: nullable(root.macStorage, item => parseMacStorage(item, now)),
+    endpoints: nullable(root.endpoints, item => parseEndpoints(item, now)),
     links: parseLinks(root.links),
     tasks: optionalList(root.tasks, 4).map(task => parseTask(task, now)),
   };

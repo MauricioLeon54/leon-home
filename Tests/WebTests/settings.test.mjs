@@ -211,6 +211,30 @@ for (const browserType of [chromium, webkit]) {
     }
   });
 
+  test(`${browserType.name()} a sleeping service offers Wake instead of Restart`, async () => {
+    const app = await start(browserType, {
+      hardware: () =>
+        hardwareView({
+          services: [
+            { unit: 'pihole-FTL', label: 'Pi-hole', state: 'active', canSleep: false },
+            { unit: 'leon-docmost', label: 'Team docs', state: 'sleeping', canSleep: true },
+          ],
+        }),
+    });
+    try {
+      await app.page.goto('https://leon.test/settings/raspberry/power');
+      await app.page.getByText('Restart Pi-hole').waitFor();
+      assert.equal(await app.page.getByText('Restart Team docs').count(), 0);
+      await app.page.getByText('Wake Team docs').click();
+      await app.page.locator('.sheet').getByRole('button', { name: 'Wake now' }).click();
+      await app.page.locator('.toast.is-applied').waitFor();
+      assert.deepEqual(app.posts, [{ path: '/leon/v1/hardware/sleep-service', token: 'token-fixture', body: { unit: 'leon-docmost', state: 'on' } }]);
+      assert.deepEqual(app.errors, []);
+    } finally {
+      await app.close();
+    }
+  });
+
   test(`${browserType.name()} back buttons walk Lights, Raspberry Pi, Settings`, async () => {
     const app = await start(browserType);
     try {

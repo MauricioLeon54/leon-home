@@ -10,7 +10,7 @@ export type LedName = 'ACT' | 'PWR';
 export type LedMode = 'on' | 'off' | 'auto' | 'unknown'; // auto: the board's normal behaviour
 export type RadioKind = 'wifi' | 'bluetooth';
 export type CpuProfile = 'balanced' | 'powersave' | 'performance';
-export type RestartableUnit = 'pihole-FTL' | 'unbound' | 'ntfy' | 'smbd' | 'leon-router' | 'leon-n8n' | 'leon-overview-redirect';
+export type RestartableUnit = 'pihole-FTL' | 'unbound' | 'ntfy' | 'smbd' | 'leon-router' | 'leon-n8n' | 'leon-docmost';
 
 export interface ThrottleFlags {
   underVoltage: boolean;
@@ -44,7 +44,8 @@ export interface HardwareView {
   };
   radios: Array<{ kind: RadioKind; state: Switchable; isHardBlocked: boolean; isUplink: boolean }>; // ≤ 2
   cpu: { profile: CpuProfile | 'custom' | 'unknown'; governor: string | null; frequencyMhz: number | null };
-  services: Array<{ unit: RestartableUnit; label: string; state: string }>; // installed allowlisted units only
+  /** Installed allowlisted units only. canSleep: it stops while idle and its wake socket listens; state is then 'sleeping'. */
+  services: Array<{ unit: RestartableUnit; label: string; state: string; canSleep: boolean }>;
   power: { rebootRequired: boolean; rebootAllowedAt: number | null }; // null: allowed now (rate limit ≤ 1 per 10 min)
 }
 
@@ -60,6 +61,7 @@ export interface HardwareActions {
   '/api/v1/hardware/radio': { kind: RadioKind; state: 'on' | 'off' };
   '/api/v1/hardware/cpu-profile': { profile: CpuProfile };
   '/api/v1/hardware/restart-service': { unit: RestartableUnit };
+  '/api/v1/hardware/sleep-service': { unit: RestartableUnit; state: 'on' | 'off' }; // on: wake now, off: sleep now
   '/api/v1/hardware/power': { action: 'reboot' | 'shutdown'; confirm: string }; // confirm must equal session.node
 }
 export type HardwareStatus = 'applied' | 'pendingReboot' | 'refused' | 'unverified' | 'unavailable' | 'invalid' | 'forbidden';
@@ -71,7 +73,7 @@ export interface HardwareOutcome {
 // Parsing: unknown in, HardwareView out. Lists are bounded and closed sets are checked; a missing
 // reading stays null (unknown), a malformed shape throws.
 const SWITCHABLE: ReadonlyArray<Switchable> = ['on', 'off', 'unknown'];
-const UNITS: ReadonlyArray<RestartableUnit> = ['pihole-FTL', 'unbound', 'ntfy', 'smbd', 'leon-router', 'leon-n8n', 'leon-overview-redirect'];
+const UNITS: ReadonlyArray<RestartableUnit> = ['pihole-FTL', 'unbound', 'ntfy', 'smbd', 'leon-router', 'leon-n8n', 'leon-docmost'];
 const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function parseFlags(value: unknown): ThrottleFlags {
@@ -135,7 +137,7 @@ export function parseHardware(value: unknown): HardwareView {
     },
     services: items(root.services, UNITS.length, item => {
       const service = record(item);
-      return { unit: oneOf(service.unit, UNITS), label: string(service.label, 100), state: string(service.state, 40) };
+      return { unit: oneOf(service.unit, UNITS), label: string(service.label, 100), state: string(service.state, 40), canSleep: service.canSleep === undefined ? false : boolean(service.canSleep) }; // absent from servers before 2026-12-07
     }),
     power: { rebootRequired: boolean(power.rebootRequired), rebootAllowedAt: nullable(power.rebootAllowedAt, item => number(item, 1, 4_102_444_800)) },
   };

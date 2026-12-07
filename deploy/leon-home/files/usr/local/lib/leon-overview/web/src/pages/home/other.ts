@@ -1,4 +1,4 @@
-import type { HomeView } from '../../contracts/home.js';
+import type { HomeView, TabletView } from '../../contracts/home.js';
 import { h } from '../../core/dom.js';
 import { ago, bytes } from '../../core/format.js';
 import { serverText, t } from '../../i18n/index.js';
@@ -24,11 +24,18 @@ const TABLET_TONES = { good: 'good', warn: 'warn', unknown: 'unknown' } satisfie
 
 /** The tablet keeps its server-side wording; absent when nothing is configured and nothing was read. */
 export function tabletSection(view: HomeView): HTMLElement | null {
-  const { tablet } = view;
-  if (!tablet) return null;
-  return section({ title: t('Tablet'), meta: serverText(tablet.summary), tone: tablet.tone === 'unknown' ? undefined : tablet.tone }, [
-    list(tablet.rows.map((row): ListRow => ({ kind: 'value', title: serverText(row.label), detail: serverText(row.detail), leading: { kind: 'dot', tone: TABLET_TONES[row.tone] } }))),
-    ...tablet.notes.map(note => h('p', { className: 'note', text: serverText(note) })),
+  return view.tablet ? serverCard(t('Tablet'), view.tablet) : null;
+}
+
+/** The Mac's Docker development VM, counts only; absent until the Mac publishes a reading. */
+export function dockerSection(view: HomeView): HTMLElement | null {
+  return view.macDocker ? serverCard(t('Dev Docker'), view.macDocker) : null;
+}
+
+function serverCard(title: string, card: TabletView): HTMLElement {
+  return section({ title, meta: serverText(card.summary), tone: card.tone === 'unknown' ? undefined : card.tone }, [
+    list(card.rows.map((row): ListRow => ({ kind: 'value', title: serverText(row.label), detail: serverText(row.detail), leading: { kind: 'dot', tone: TABLET_TONES[row.tone] } }))),
+    ...card.notes.map(note => h('p', { className: 'note', text: serverText(note) })),
   ]);
 }
 
