@@ -4340,14 +4340,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class RedirectHandler(http.server.BaseHTTPRequestHandler):
     """http://leon.home.arpa/ → the HTTPS overview. Pi-hole resolves the short name to the
     Tailscale address; no certificate authority signs a private name, so this listener only
-    redirects. It serves no content and reads no request body."""
+    redirects. It serves no content and reads no request body. REDIRECT_HOSTS sends other
+    short names (docs.home.arpa) to their own HTTPS address."""
 
     server_version = 'leon-redirect'
     sys_version = ''
 
     def do_GET(self):
+        host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
         self.send_response(308)
-        self.send_header('Location', self.server.target)
+        self.send_header('Location', self.server.hosts.get(host, self.server.target))
         self.send_header('Content-Length', '0')
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
@@ -4370,6 +4372,8 @@ def start_redirect(environ=os.environ, fd=3):  # 3 = SD_LISTEN_FDS_START
     server.socket.close()
     server.socket = socket.socket(fileno=fd)
     server.target = target
+    pairs = (item.partition('=') for item in environ.get('REDIRECT_HOSTS', '').split())
+    server.hosts = {name.lower(): url for name, _, url in pairs if url.startswith('https://')}
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
