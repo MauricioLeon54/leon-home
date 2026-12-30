@@ -77,7 +77,7 @@ posters from TMDB (this product uses the TMDB API but is not endorsed or certifi
 
 ## Development
 
-Use Node.js 24+, pnpm 12.15.0, Python 3.13+ and the Rust toolchain pinned in
+Use Node.js 24+, pnpm 12.31.0, Python 3.13+ and the Rust toolchain pinned in
 `rust/leon-netmap/rust-toolchain.toml`. Development tools run on your computer, not the deployed Pi.
 
 ```sh
