@@ -22,6 +22,7 @@ FILES = frozenset(
             'network_map.py',
             'router_telemetry.py',
             'internet_health.py',
+            'movie_stream.py',
             'web_assets.py',
             'family.py',
             'update_client.py',

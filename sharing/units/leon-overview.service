@@ -9,6 +9,9 @@ User=leon-overview
 Group=leon-home-health
 SupplementaryGroups=leon-overview leon-home-control leon-router
 StateDirectory=leon-overview
+# Movies repackaged for the phone (movie_stream.py); rebuilt on demand, never backed up.
+CacheDirectory=leon-overview
+CacheDirectoryMode=0700
 RuntimeDirectory=leon-home-http
 RuntimeDirectoryMode=0750
 EnvironmentFile=/etc/leon-home/overview.env
@@ -21,7 +24,8 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
-MemoryMax=128M
+# 128 MB for the panel; the rest is for two ffmpeg copies and their file cache.
+MemoryMax=288M
 
 [Install]
 WantedBy=multi-user.target

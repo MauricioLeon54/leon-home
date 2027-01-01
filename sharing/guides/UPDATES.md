@@ -23,6 +23,11 @@ Release 0.3.6 adds **Storage** to Home: USB drives, mount status, free space and
 videos. It is a normal application update. Setting up the drive itself stays an optional
 administrator step described in the [storage guide](STORAGE.md).
 
+Release 0.3.24 plays MKV and similar movies inside the panel. It adds a file to the signed
+application and a cache folder to the panel's service, so it needs administrator maintenance. On
+the Pi, first install the converter: `sudo apt-get install --no-install-recommends ffmpeg`.
+Without it the panel works as before and offers VLC. See the [storage guide](STORAGE.md).
+
 ## Perform a maintenance update
 
 Release 0.3.5 adds weekly cleanup of obsolete downloaded APT package archives using the

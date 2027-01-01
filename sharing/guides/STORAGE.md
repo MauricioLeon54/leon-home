@@ -182,7 +182,12 @@ full-size poster (`upnp:albumArtURI`, which VLC also reads) and the LEÓN icon.
   Kodi, Finder, Windows and the phone show it. Put another image there as `folder.jpg` to
   replace a wrong one; existing posters are never overwritten.
 - **Phone.** **Movies** shows every movie by poster, with recently added ones in a
-  swipeable row, search, and Play or Download.
+  swipeable row, search, and a player that remembers where you left each movie.
+- **Other formats.** Safari opens MP4, M4V and MOV. With `ffmpeg` installed on the Pi, H.264 and
+  HEVC movies in MKV and similar files play too: the picture is copied, not re-encoded, and every
+  sound track can be chosen (HDR movies keep the first). A `Title (Year).srt` beside the movie
+  appears as subtitles. Copies live in `/var/cache/leon-overview`: three finished ones at most,
+  and never the last 10 GB of the system disk. Anything else opens in VLC.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 

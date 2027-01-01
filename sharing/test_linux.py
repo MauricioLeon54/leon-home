@@ -358,6 +358,11 @@ def maintenance(bundle, public, fingerprint, bootstrap):
         for command in log
     )
     assert ['systemctl', 'restart', 'leon-router.service'] in log
+    # The movie converter ships with the application; ffmpeg itself is the administrator's choice.
+    unit = pathlib.Path('/etc/systemd/system/leon-overview.service').read_text()
+    assert 'CacheDirectory=leon-overview' in unit
+    assert pathlib.Path('/opt/leon-home/current/app/movie_stream.py').is_file()
+    assert json.loads(panel_request('/leon/v1/movies'))['canStream'] is False
     router = pwd.getpwnam('leon-router')
     for directory in ('/run/leon-router', '/var/lib/leon-router'):
         path = pathlib.Path(directory)
