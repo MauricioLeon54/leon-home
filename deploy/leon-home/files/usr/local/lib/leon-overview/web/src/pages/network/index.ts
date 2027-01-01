@@ -1,9 +1,9 @@
-import { type Snapshot } from '../../contracts.js';
+import { type Snapshot } from '../../contracts/network.js';
+import { parseSnapshot } from '../../contracts/snapshot.js';
 import { type Child, h } from '../../core/dom.js';
+import { time } from '../../core/presentation.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { t } from '../../i18n/index.js';
-import { time } from '../../presentation.js';
-import { parseSnapshot } from '../../snapshot.js';
 import { createSegmented } from '../../ui/segmented.js';
 import { statusDot, type StatusTone } from '../../ui/statusDot.js';
 import { livePage } from '../settings/livePage.js';
@@ -74,7 +74,12 @@ export function renderNetwork(context: RouteContext): PageView {
             controls.repaint();
           },
         }),
-        content: Array<Child> = view === 'map' ? mapView(snapshot, state, memory) : view === 'traffic' ? trafficView(snapshot, state, memory) : portsView({ snapshot, state, memory, token, controls });
+        content: Array<Child> =
+          view === 'map'
+            ? mapView(snapshot, state, memory)
+            : view === 'traffic'
+              ? trafficView(snapshot, state, memory)
+              : portsView({ snapshot, state, memory, token, controls, hasHomeRadio: context.session.features.homeRadio });
       for (const segment of segmented.element.querySelectorAll('button')) segment.dataset.focusKey = `network-view-${segment.textContent}`;
       canReuse = routerStatus === 'current';
       memory.hasPainted = true;

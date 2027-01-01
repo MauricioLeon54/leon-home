@@ -7,16 +7,16 @@
   grid-auto-columns: 1fr;
   gap: 2px;
   min-height: $tap;
-  padding: 2px;
-  border-radius: var(--radius-s);
+  padding: 3px;
+  border-radius: 12px;
   background: color('raised');
 }
 .segment {
   appearance: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: none;
-  color: color('ash');
+  color: color('muted');
   font: inherit;
   font-size: var(--text-s);
   font-weight: 500;
@@ -26,8 +26,9 @@
     color var(--duration-quick) var(--ease-smooth-out);
 
   &[aria-checked='true'] {
-    background: rgba(238, 234, 227, 0.14);
-    color: color('bone');
+    background: color('selected');
+    color: color('text');
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
   }
   &:disabled {
     opacity: 0.4;

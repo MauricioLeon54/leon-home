@@ -1,5 +1,5 @@
-import { postAction } from '../../api.js';
 import type { ProtectionKey } from '../../contracts/dns.js';
+import { postAction } from '../../core/api.js';
 import { t } from '../../i18n/index.js';
 import type { SwitchOutcome } from '../../ui/switch.js';
 import { showToast } from '../../ui/toast.js';

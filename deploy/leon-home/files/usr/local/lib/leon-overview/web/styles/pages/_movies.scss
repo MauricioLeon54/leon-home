@@ -39,7 +39,7 @@ $slide: 70%;
   overflow-wrap: anywhere;
 }
 .poster-placeholder-year {
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
   @include numeric;
 }
@@ -60,7 +60,7 @@ $slide: 70%;
     outline: none;
 
     .poster {
-      box-shadow: 0 0 0 2px color('bone');
+      box-shadow: 0 0 0 2px color('text');
     }
   }
 }
@@ -104,7 +104,7 @@ $slide: 70%;
     .poster {
       box-shadow:
         0 0 0 1px color('line-strong'),
-        0 18px 40px rgba(0, 0, 0, 0.55);
+        0 14px 32px rgba(0, 0, 0, 0.28);
     }
   }
   .movie-button:active .poster {
@@ -133,23 +133,23 @@ $slide: 70%;
 }
 .movie-rail-year {
   margin-left: 8px;
-  color: color('ash');
+  color: color('muted');
   @include numeric;
 }
 .movie-rail-counter {
   flex: none;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
   @include numeric;
 }
 .movie-meta {
   margin: 14px 4px 0;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .movie-count {
   margin: 10px 4px;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
   @include numeric;
 }
@@ -194,7 +194,7 @@ $slide: 70%;
 }
 .movie-card-year {
   display: block;
-  color: color('ash');
+  color: color('muted');
   font-size: 12px;
   @include numeric;
 }
@@ -221,6 +221,6 @@ $slide: 70%;
   }
 }
 .movie-detail-facts {
-  color: color('ash');
+  color: color('muted');
   @include numeric;
 }

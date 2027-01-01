@@ -1,4 +1,4 @@
-import { address, boolean, items, list, nullable, nullableNumber, number, oneOf, optionalList, record, string } from '../decode.js';
+import { address, boolean, items, list, nullable, nullableNumber, number, oneOf, optionalList, record, string } from '../core/decode.js';
 import { type EndpointsView, type MacStorageView, parseEndpoints, parseMacStorage } from './macStorage.js';
 
 /**

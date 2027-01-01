@@ -44,6 +44,20 @@ export const ICONS = {
     'M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm7.4 4.5 1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-1.6.9L15 20h-4l-.5-1.7a7 7 0 0 1-1.6-.9l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-1.8L5 10.5l2-3.4 1.9.7a7 7 0 0 1 1.6-.9L11 5h4l.5 1.9a7 7 0 0 1 1.6.9l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 1.8z',
   back: 'M15 5l-7 7 7 7',
   chevron: 'M9 5l7 7-7 7',
+  plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+  moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z',
+  speaker: 'M7 3h10v18H7zM12 7h.01M12 12a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z',
+  film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9.500h4M4 14.500h4M16 9.500h4M16 14.500h4',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  board: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3',
+  shield: 'M12 3l7 3v5c0 4.6-2.9 8.3-7 10-4.1-1.7-7-5.4-7-10V6z',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4',
+  backup: 'M4 12a8 8 0 1 0 2.5-5.800L4 8.500M4 4v4.500h4.500M12 8v4l3 2',
+  ports: 'M4 5h16v14H4zM8 19v-5h8v5M9 9h.01M12 9h.01M15 9h.01',
+  automation: 'M13 3L5 13.500h6L10 21l9-11h-6.500z',
+  update: 'M12 4v11M7.5 10.500L12 15l4.5-4.500M5 20h14',
+  info: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 11v5M12 8h.01',
+  console: 'M4 5h16v14H4zM8 10l3 2.500L8 15M13 15h3',
 } as const;
 
 /** Reconcile read-only views. Callers rebuild interactive controls when local state changes. */

@@ -1,0 +1,60 @@
+@use '../tokens' as *;
+
+// Home timeline and radio radar: one strip per device or count over a day.
+.day-row + .day-row {
+  margin-top: 18px;
+}
+.day-row-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap; // a long name moves the detail below instead of being cut
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-bottom: 6px;
+  font-size: var(--text-s);
+
+  b {
+    overflow-wrap: anywhere;
+  }
+  span {
+    color: color('muted');
+  }
+}
+.day-strip {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  background: color('bg');
+
+  &.is-thin {
+    height: 18px;
+  }
+  &.is-tall {
+    height: 56px;
+  }
+  .is-quiet {
+    fill: color('muted');
+  }
+  .is-busy {
+    fill: color('text');
+  }
+  .is-away {
+    fill: color('off');
+  }
+}
+.phone-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+
+  &.is-down {
+    background: color('down');
+  }
+  &.is-up {
+    background: color('up');
+  }
+  &.is-text {
+    background: color('text');
+  }
+}

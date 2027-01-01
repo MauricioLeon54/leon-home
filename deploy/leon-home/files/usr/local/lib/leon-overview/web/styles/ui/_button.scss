@@ -11,7 +11,7 @@
   border: 1px solid color('line-strong');
   border-radius: 999px;
   background: transparent;
-  color: color('bone');
+  color: color('text');
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -21,14 +21,14 @@
     opacity var(--duration-quick) var(--ease-smooth-out);
 
   &.is-primary {
-    background: color('bone');
-    border-color: color('bone');
-    color: color('ink');
+    background: color('text');
+    border-color: color('text');
+    color: color('on-action');
   }
   &.is-danger {
     background: color('danger');
     border-color: color('danger');
-    color: color('ink');
+    color: color('on-action');
   }
   &:active:not(:disabled) {
     transform: scale(var(--scale-medium));
@@ -39,7 +39,7 @@
   }
   @include hover {
     &.is-plain:hover:not(:disabled) {
-      background: rgba(238, 234, 227, 0.06);
+      background: tint(0.06);
     }
   }
 }
@@ -54,7 +54,7 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: color('ash');
+  color: color('muted');
   font: inherit;
   font-size: var(--text-s);
   cursor: pointer;

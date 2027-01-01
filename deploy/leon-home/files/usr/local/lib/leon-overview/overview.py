@@ -47,6 +47,19 @@ import network_map
 import router_telemetry
 import web_assets
 
+try:
+    # Siri & Shortcuts and routines: installed by provision.sh overview on the lab Pi only. The signed
+    # family release has a fixed file list without it, and its routes then answer 404.
+    import home_automation
+except ImportError:
+    home_automation = None
+try:
+    # Lab Pi only, like home_automation.
+    import home_diary
+    import signal_map
+except ImportError:
+    home_diary = signal_map = None
+
 PORT = int(os.environ.get('OVERVIEW_PORT', '8090'))
 OWNERS = {
     login.strip().lower()
@@ -66,6 +79,10 @@ TABLET_PEER_FILE = '/etc/leon-tablet/peer'
 TABLET_SUMMARY_FILE = '/var/lib/leon-tablet-phone/summary.json'
 MAC_DOCKER_FILE = '/var/lib/leon-tablet-phone/docker.json'
 MAC_STORAGE_FILE = '/var/lib/leon-tablet-phone/storage.json'
+# The Mac's last successful copy of each backup job (leon-tablet-ingest writes it).
+BACKUPS_FILE = '/var/lib/leon-tablet-phone/backups.json'
+BACKUP_UNIT = 'leon-backup.service'
+BACKUP_INSTALLED = '/etc/systemd/system/' + BACKUP_UNIT
 # The phone's approval of one Mac cleanup plan. leon-tablet-ingest hands it back to the Mac, which
 # alone applies its own plan; nothing on this node runs a Mac command.
 CLEANUP_APPROVAL = os.path.join(
@@ -142,6 +159,15 @@ APP_ROUTES = frozenset(
         '/settings/raspberry/power',
         '/settings/dns',
         '/settings/notifications',
+        '/speakers',
+        '/plugs',
+        '/plugs/routines',
+        '/plugs/shortcuts',
+        '/network/internet-report',
+        '/network/signal-map',
+        '/network/home-day',
+        '/network/radar',
+        '/settings/backups',
     }
 )
 TOKEN_SECONDS = 3600
@@ -211,6 +237,9 @@ INTERNET_STATE = os.path.join(
     os.environ.get('STATE_DIRECTORY', '/var/lib/leon-overview'), 'internet.json'
 )
 _internet = collections.deque(maxlen=internet_health.MAX_SAMPLES)
+INTERNET_ARCHIVE = os.path.join(
+    os.environ.get('STATE_DIRECTORY', '/var/lib/leon-overview'), 'internet-archive.json'
+)
 INTERNET_OUTAGES = os.path.join(
     os.environ.get('STATE_DIRECTORY', '/var/lib/leon-overview'), 'internet-outages.json'
 )
@@ -348,6 +377,54 @@ def tablet_peer():
         return None
 
 
+def pi_backup():
+    """{'lastRunAt', 'succeeded'} of this Pi's nightly backup, or None: systemd forgets runs at boot."""
+    try:
+        shown = subprocess.run(
+            [
+                '/usr/bin/systemctl',
+                'show',
+                BACKUP_UNIT,
+                '-p',
+                'Result',
+                '-p',
+                'ExecMainExitTimestamp',
+                '--timestamp=unix',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    fields = dict(line.split('=', 1) for line in shown.splitlines() if '=' in line)
+    stamp = fields.get('ExecMainExitTimestamp', '').removeprefix('@')
+    if not stamp.isdigit() or int(stamp) == 0:
+        return None
+    return {'lastRunAt': int(stamp), 'succeeded': fields.get('Result') == 'success'}
+
+
+def backup_copies():
+    """{'home': {copiedAt, bytes} | None, 'family': ...} as the Mac last reported them."""
+    stored = tablet_summary(BACKUPS_FILE)
+    jobs = stored['summary'] if stored else {}
+    return {
+        job: {'copiedAt': value['copiedAt'], 'bytes': value['bytes']}
+        if isinstance(value := jobs.get(job), dict)
+        and type(value.get('copiedAt')) is int
+        and type(value.get('bytes')) is int
+        else None
+        for job in ('home', 'family')
+    }
+
+
+def backups_view():
+    """GET /api/v1/backups: the nightly backup and its copies on the Mac."""
+    copies = backup_copies()
+    return {'pi': pi_backup(), 'mac': copies['home'], 'family': copies['family']}
+
+
 def tablet_summary(path=None):
     """The Mac's last published tablet reading (validated by leon-tablet-ingest), or None."""
     try:
@@ -376,6 +453,9 @@ def tailnet():
         return None
     peers = []
     for peer in status.get('Peer', {}).values():
+        # Tailscale's own entries: Funnel relays and people this node is shared with. Not devices.
+        if peer.get('ShareeNode'):
+            continue
         seen = peer.get('LastSeen') or ''
         try:
             seen_at = (
@@ -745,6 +825,13 @@ def record_internet(data):
     data['internetHealth']['modemLine'] = internet_health.load_modem_line(MODEM_LINE, time.time())
     try:
         internet_health.save_closed_outages(INTERNET_OUTAGES, data['internetHealth'])
+        if len(_internet) % 10 == 0:  # the monthly report's archive, at the same pace as samples
+            internet_health.update_archive(
+                INTERNET_ARCHIVE,
+                list(_internet),
+                internet_health.outages(list(_internet)),
+                data['internetHealth']['speedTests'],
+            )
     except OSError:
         pass
     record_daily_facts(data)
@@ -907,10 +994,22 @@ def record_monitoring_facts(data):
         'cleanupPlanBytes': plan.get('totalBytes', 0) if storage else None,
         'cleanupPendingSince': plan.get('pendingSince'),
         **dns_facts(data, now),
+        **backup_facts(now),
     }
     internet_health.save_json(
         os.path.join(os.path.dirname(DAILY_FACTS), 'monitoring-facts.json'), facts
     )
+
+
+def backup_facts(now):
+    nightly, copies = pi_backup(), backup_copies()
+    return {
+        'backupFactsAt': now,
+        'piBackupAt': nightly['lastRunAt'] if nightly else None,
+        'piBackupFailed': (not nightly['succeeded']) if nightly else None,
+        'macBackupCopyAt': copies['home']['copiedAt'] if copies['home'] else None,
+        'familyBackupCopyAt': copies['family']['copiedAt'] if copies['family'] else None,
+    }
 
 
 def refresh_monitoring_facts(data, started, last_at):
@@ -956,6 +1055,8 @@ def sampler():
                     data['dns'].update(_dns_last_control[1])
                 _data.clear()
                 _data.update(data)
+            if home_diary is not None:
+                home_diary.record()  # after publishing: a full disk must not freeze the panel
         # Optional monitoring cannot prevent publishing a successful sample; category is logged.
         except Exception as error:  # noqa: BLE001
             print(f'sample failed: {type(error).__name__}: {error}', file=sys.stderr, flush=True)
@@ -2140,15 +2241,26 @@ def session_view(login, *, automation, updates, version=None, available=None):
         'actionToken': token(login),
         'version': version,
         'availableVersion': available,
-        'features': {'automation': automation, 'storage': True, 'updates': updates},
+        'features': {
+            'automation': automation,
+            'storage': True,
+            'updates': updates,
+            'speakers': os.path.exists(SPEAKER_INSTALLED),
+            'plugs': os.path.exists(PLUGS_INSTALLED),
+            # Routines need plugs and the lab-only routines module.
+            'routines': home_automation is not None and os.path.exists(PLUGS_INSTALLED),
+            'backups': os.path.exists(BACKUP_INSTALLED),
+            # Signal map, home timeline and radio radar come from lab-only modules.
+            'homeRadio': signal_map is not None and home_diary is not None,
+        },
     }
 
 
 OFFLINE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0e0e0e">
-<title>LEÓN Home</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0e0e0e;color:#eeeae3;
-font:15px/1.5 -apple-system,system-ui,sans-serif;text-align:center;padding:24px}img{width:64px;height:64px}p{color:#a39e94;max-width:300px}
-a{display:inline-block;margin-top:12px;color:#111;background:#eeeae3;border-radius:999px;padding:10px 18px;text-decoration:none}</style></head>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f8f7f5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
+<title>LEÓN Home</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:light-dark(#f8f7f5,#0e0e0e);color:light-dark(#171614,#eeeae3);
+font:15px/1.5 -apple-system,system-ui,sans-serif;text-align:center;padding:24px}img{width:64px;height:64px}img{background:#0e0e0e;border-radius:16px}p{color:light-dark(#66625a,#a8a399);max-width:300px}
+a{display:inline-block;margin-top:12px;color:light-dark(#f8f7f5,#171614);background:light-dark(#171614,#eeeae3);border-radius:999px;padding:10px 18px;text-decoration:none}</style></head>
 <body><div><img src="/brand/symbol.png" alt=""><h1>Offline · Sin conexión</h1><p>LEÓN Home is unreachable. Connect Tailscale and try again.
 Readings are not stored on this phone.</p><p lang="es">No se puede contactar a LEÓN Home. Conecta Tailscale y reintenta.</p><a href="/">Try again · Reintentar</a></div></body></html>""".encode()
 
@@ -2159,6 +2271,324 @@ def port_action(port, enabled):
 
 def device_action(mac, blocked):
     return router_action({'device': mac, 'blocked': blocked})
+
+
+SPEAKER_SOCKET = '/run/leon-speaker/control.sock'
+SPEAKER_INSTALLED = '/usr/local/lib/leon-speaker/speaker.py'
+SPEAKER_VOLUMES = (30, 50, 70)
+SPEAKER_MAX_TEXT = 300
+SPEAKER_MAX_AUDIO = 2_200_000
+SPEAKER_MAX_REPLY = 65536
+# Speech, connecting and a full minute of audio; the speaker service answers when playback ends.
+SPEAKER_SECONDS = 120
+SPEAKER_ID = re.compile(r'[A-Za-z0-9:._-]{1,64}')
+SPEAKER_MESSAGE_ID = re.compile(r'[0-9a-f]{16}')
+SPEAKER_STATUSES = frozenset(
+    {'ok', 'played', 'unverified', 'refused', 'unavailable', 'busy', 'invalid'}
+)
+
+
+def speaker_call(request, audio=b''):
+    """(reply, audio) from the speaker service. Not reaching it is unavailable; after sending,
+    an unreadable answer is unverified because part of a message may already have played."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(5)
+        try:
+            connection.connect(SPEAKER_SOCKET)
+        except OSError:
+            return {'status': 'unavailable', 'message': 'The speaker service is not running.'}, b''
+        fallback = {
+            'status': 'unverified',
+            'message': 'The speaker service did not confirm the message.',
+        }
+        try:
+            connection.settimeout(SPEAKER_SECONDS)
+            connection.sendall(json.dumps(request, allow_nan=False).encode() + b'\n' + audio)
+            connection.shutdown(socket.SHUT_WR)
+            raw = bytearray()
+            deadline = time.monotonic() + SPEAKER_SECONDS
+            # A recording's audio may arrive in the same read as the header line.
+            while b'\n' not in raw:
+                connection.settimeout(max(0.001, deadline - time.monotonic()))
+                chunk = connection.recv(SPEAKER_MAX_REPLY + 1 - len(raw))
+                if not chunk or (len(raw) + len(chunk) > SPEAKER_MAX_REPLY and b'\n' not in chunk):
+                    return fallback, b''
+                raw.extend(chunk)
+            line, _, rest = bytes(raw).partition(b'\n')
+            reply = json.loads(line)
+            if not isinstance(reply, dict) or reply.get('status') not in SPEAKER_STATUSES:
+                return fallback, b''
+            expected = reply.get('bytes', 0)
+            if type(expected) is not int or not 0 <= expected <= SPEAKER_MAX_AUDIO:
+                return fallback, b''
+            body = bytearray(rest)
+            while len(body) < expected:
+                connection.settimeout(max(0.001, deadline - time.monotonic()))
+                chunk = connection.recv(min(65536, expected - len(body)))
+                if not chunk:
+                    return fallback, b''
+                body.extend(chunk)
+            if len(body) != expected:
+                return fallback, b''
+            return reply, bytes(body)
+        except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+            return fallback, b''
+
+
+def speakers_view():
+    """GET /api/v1/speakers: speakers on this network and the last day's messages."""
+    if not os.path.exists(SPEAKER_INSTALLED):
+        return {'status': 'unavailable', 'speakers': [], 'history': [], 'busy': False}
+    reply, _ = speaker_call({'request': 'state'})
+    if reply['status'] != 'ok':
+        return {'status': 'unavailable', 'speakers': [], 'history': [], 'busy': False}
+    try:
+        speakers = [
+            {'id': item['id'], 'name': item['name'][:64], 'model': item['model'][:64]}
+            for item in reply['speakers'][:32]
+            if SPEAKER_ID.fullmatch(item['id'])
+            and isinstance(item['name'], str)
+            and isinstance(item['model'], str)
+        ]
+        history = [
+            {
+                'id': item['id'],
+                'at': int(item['at']),
+                'speaker': str(item['speaker'])[:64],
+                'kind': item['kind'],
+                'text': item['text'] if isinstance(item['text'], str) else None,
+                'seconds': float(item['seconds']),
+                'status': item['status'],
+            }
+            for item in reply['history'][:10]
+            if SPEAKER_MESSAGE_ID.fullmatch(item['id'])
+            and item['kind'] in ('say', 'audio')
+            and item['status'] in ('played', 'unverified')
+        ]
+        return {
+            'status': 'ok',
+            'speakers': speakers,
+            'history': history,
+            'busy': reply['busy'] is True,
+        }
+    except (KeyError, TypeError, ValueError):
+        return {'status': 'unavailable', 'speakers': [], 'history': [], 'busy': False}
+
+
+def speaker_say_request(body):
+    """Independent HTTP validation of POST /api/v1/speakers/say before the speaker service sees it."""
+    if not isinstance(body, dict) or set(body) != {'speaker', 'text', 'volume'}:
+        raise ValueError('Invalid fields')
+    speaker, text, volume = body['speaker'], body['text'], body['volume']
+    if not isinstance(speaker, str) or not SPEAKER_ID.fullmatch(speaker):
+        raise ValueError('Invalid speaker')
+    if type(volume) is not int or volume not in SPEAKER_VOLUMES:
+        raise ValueError('Invalid volume')
+    if not isinstance(text, str) or not 0 < len(' '.join(text.split())) <= SPEAKER_MAX_TEXT:
+        raise ValueError('Invalid text')
+    return {'request': 'say', 'speaker': speaker, 'text': text, 'volume': volume}
+
+
+def speaker_reply_status(status):
+    return {'played': 200, 'unverified': 200, 'busy': 409, 'refused': 409, 'invalid': 400}.get(
+        status, 503
+    )
+
+
+PLUGS_SOCKET = '/run/leon-plugs/control.sock'
+PLUGS_INSTALLED = '/usr/local/lib/leon-plugs/plugs.py'
+PLUGS_MAX_REPLY = 16384
+PLUGS_MAX = 16
+# The plug service reads each plug in turn, a few seconds at most for one that does not answer.
+PLUGS_SECONDS = 30
+PLUG_ID = re.compile(r'[a-z0-9]{10,32}')
+PLUG_STATUSES = frozenset(
+    {'ok', 'applied', 'unverified', 'refused', 'saved', 'invalid', 'unavailable'}
+)
+
+
+def plug_schedule(value):
+    """A plug's weekly window: like a device pause window, but either end may be sunrise or sunset."""
+    if value is None:
+        return None
+    if (
+        not isinstance(value, dict)
+        or set(value) != {'days', 'start', 'end'}
+        or not isinstance(value['days'], list)
+        or not value['days']
+        or not all(type(day) is int and 0 <= day <= 6 for day in value['days'])
+        or not all(
+            isinstance(value[key], str)
+            and (HHMM.fullmatch(value[key]) or value[key] in ('sunrise', 'sunset'))
+            for key in ('start', 'end')
+        )
+        or value['start'] == value['end']
+    ):
+        raise ValueError('Invalid schedule')
+    return {'days': sorted(set(value['days'])), 'start': value['start'], 'end': value['end']}
+
+
+def plugs_call(request):
+    """Reply from the plug service. Not reaching it is unavailable; after sending, an unreadable
+    answer is unverified because the plug may already have switched."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(5)
+        try:
+            connection.connect(PLUGS_SOCKET)
+        except OSError:
+            return {'status': 'unavailable', 'message': 'The plug service is not running.'}
+        fallback = {'status': 'unverified', 'message': 'The plug service did not confirm it.'}
+        try:
+            # The service answers after the newline; no shutdown: it may already have closed.
+            connection.sendall(json.dumps(request, allow_nan=False).encode() + b'\n')
+            raw = bytearray()
+            deadline = time.monotonic() + PLUGS_SECONDS
+            while b'\n' not in raw:
+                connection.settimeout(max(0.001, deadline - time.monotonic()))
+                chunk = connection.recv(PLUGS_MAX_REPLY + 1 - len(raw))
+                if not chunk or len(raw) + len(chunk) > PLUGS_MAX_REPLY:
+                    return fallback
+                raw.extend(chunk)
+            reply = json.loads(bytes(raw).partition(b'\n')[0])
+            if not isinstance(reply, dict) or reply.get('status') not in PLUG_STATUSES:
+                return fallback
+            return reply
+        except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+            return fallback
+
+
+def plugs_view():
+    """GET /api/v1/plugs: each plug's switch (None when it did not answer) and weekly schedule."""
+    unavailable = {'status': 'unavailable', 'plugs': []}
+    if not os.path.exists(PLUGS_INSTALLED):
+        return unavailable
+    reply = plugs_call({'request': 'state'})
+    if reply.get('status') != 'ok' or not isinstance(reply.get('plugs'), list):
+        return unavailable
+    try:
+        plugs = [
+            {
+                'id': item['id'],
+                'name': ' '.join(str(item['name']).split())[:40],
+                'on': item['on'] if type(item['on']) is bool else None,
+                'checkedAt': item['checkedAt'] if type(item['checkedAt']) is int else None,
+                'schedule': plug_schedule(item['schedule']),
+            }
+            for item in reply['plugs'][:PLUGS_MAX]
+            if isinstance(item['id'], str) and PLUG_ID.fullmatch(item['id'])
+        ]
+    except (KeyError, TypeError, ValueError):
+        return unavailable
+    sun = reply.get('sun')
+    if not (
+        isinstance(sun, dict)
+        and set(sun) == {'sunrise', 'sunset'}
+        and all(isinstance(value, str) and HHMM.fullmatch(value) for value in sun.values())
+    ):
+        sun = None
+    return {'status': 'ok', 'sun': sun, 'plugs': plugs}
+
+
+def plug_request(path, body):
+    """Independent HTTP validation of a plug action before the plug service sees it."""
+    if not isinstance(body, dict) or not (
+        isinstance(body.get('plug'), str) and PLUG_ID.fullmatch(body['plug'])
+    ):
+        raise ValueError('Invalid plug')
+    if path == '/api/v1/plugs/switch':
+        if set(body) != {'plug', 'on'} or type(body['on']) is not bool:
+            raise ValueError('Invalid switch')
+        return {'request': 'switch', 'plug': body['plug'], 'on': body['on']}
+    if set(body) != {'plug', 'schedule'}:
+        raise ValueError('Invalid schedule')
+    return {
+        'request': 'schedule',
+        'plug': body['plug'],
+        'schedule': plug_schedule(body['schedule']),
+    }
+
+
+ROUTINE_PEOPLE_DAYS = 30
+ROUTINE_CANDIDATES = 40
+
+
+def home_routines(reply):
+    """Presence/away settings for the phone: people as device addresses and names, never MACs."""
+    settings = reply.get('routines') if reply.get('status') == 'ok' else None
+    if not isinstance(settings, dict):
+        return {'available': False, 'arrive': False, 'leave': False, 'away': False, 'people': []}
+    chosen = set(settings.get('people') or [])
+    home = set(settings.get('home') or [])
+    with _lock:
+        names = device_names(_data)
+    state = json_file(NETMAP_STATE, 4_000_000)
+    rows = state.get('devices') if isinstance(state, dict) else None
+    now = time.time()
+    people = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get('ip'), str):
+            continue
+        mac = str(row.get('mac')).lower()
+        seen = row.get('last_seen')
+        recent = type(seen) in (int, float) and now - seen <= ROUTINE_PEOPLE_DAYS * 86400
+        name = names.get(row['ip'])
+        if mac in chosen or (recent and name):
+            people.append(
+                {
+                    'id': row['ip'],
+                    'name': name or row['ip'],
+                    'isChosen': mac in chosen,
+                    'isHome': mac in home,
+                }
+            )
+    people.sort(key=lambda item: (not item['isChosen'], item['name'].lower()))
+    return {
+        'available': True,
+        'arrive': settings.get('arrive') is True,
+        'leave': settings.get('leave') is True,
+        'away': settings.get('away') is True,
+        'people': people[:ROUTINE_CANDIDATES],
+    }
+
+
+def home_routines_request(body):
+    """POST /api/v1/routines/home {people: [address], arrive, leave, away} → plug-service settings."""
+    if not isinstance(body, dict) or set(body) != {'people', 'arrive', 'leave', 'away'}:
+        raise ValueError('Invalid routines')
+    people = body['people']
+    if not isinstance(people, list) or len(people) > 8:
+        raise ValueError('Invalid routines')
+    if not all(type(body[key]) is bool for key in ('arrive', 'leave', 'away')):
+        raise ValueError('Invalid routines')
+    macs = macs_by_ip()
+    try:
+        addresses = [str(ipaddress.IPv4Address(address)) for address in people]
+    except (ipaddress.AddressValueError, TypeError) as error:
+        raise ValueError('Invalid routines') from error
+    if not all(address in macs for address in addresses):
+        raise ValueError('Unknown device')
+    return {
+        'people': sorted({macs[address] for address in addresses}),
+        'arrive': body['arrive'],
+        'leave': body['leave'],
+        'away': body['away'],
+    }
+
+
+def routines_view():
+    """GET /api/v1/routines: Siri & Shortcuts key state, the good-night routine, presence and away."""
+    reply = plugs_call({'request': 'state'}) if os.path.exists(PLUGS_INSTALLED) else {}
+    return {
+        'shortcuts': home_automation.key_state(),
+        **home_automation.routines(),
+        'home': home_routines(reply),
+    }
+
+
+def plug_reply_status(status):
+    return {'applied': 200, 'saved': 200, 'unverified': 200, 'refused': 409, 'invalid': 400}.get(
+        status, 503
+    )
 
 
 HARDWARE_SOCKET = '/run/leon-hardware/control.sock'
@@ -3515,10 +3945,10 @@ def automation_view(*, failures_only=False):
 def app_shell(nonce):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e0e0e"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f8f7f5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="LEÓN Home"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" href="/brand/symbol.png"><link rel="manifest" href="/manifest.webmanifest"><title>LEÓN Home</title><link rel="stylesheet" href="/network-map/assets/leon.css"><meta name="color-scheme" content="dark"></head><body><div id="app" class="app"><noscript><p class="boot-failure">LEÓN Home needs JavaScript.</p></noscript></div><script type="module" nonce="{nonce}" src="/network-map/assets/leon.js"></script></body></html>""".encode()
+<link rel="icon" href="/brand/symbol.png"><link rel="manifest" href="/manifest.webmanifest"><title>LEÓN Home</title><link rel="stylesheet" href="/network-map/assets/leon.css"><meta name="color-scheme" content="light dark"></head><body><div id="app" class="app"><noscript><p class="boot-failure">LEÓN Home needs JavaScript.</p></noscript></div><script type="module" nonce="{nonce}" src="/network-map/assets/leon.js"></script></body></html>""".encode()
 
 
 # ---------------------------------------------------------------- HTTP
@@ -3599,8 +4029,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with _lock:
                 view, names = home_view(_data), device_names(_data)
             return self.reply_json(200, {**view, 'filtering': dns_details(names)})
-        if path == '/api/v1/notifications':
-            return self.reply_json(200, notifications_view())
+        if path in (
+            '/api/v1/notifications',
+            '/api/v1/speakers',
+            '/api/v1/speakers/message',
+            '/api/v1/plugs',
+            '/api/v1/routines',
+            '/api/v1/internet/report',
+            '/api/v1/backups',
+            '/api/v1/signal-map',
+            '/api/v1/home-day',
+            '/api/v1/radar',
+        ):
+            return self.small_get(path)
         if path == '/api/v1/hardware':
             with _lock:
                 data = dict(_data)
@@ -3718,8 +4159,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path.startswith('/api/v1/hardware/'):
             return self.hardware_control(login)
         guarded = self.path.startswith(
-            ('/api/v1/network/', '/api/v1/dns/', '/api/v1/mac/')
+            (
+                '/api/v1/network/',
+                '/api/v1/dns/',
+                '/api/v1/mac/',
+                '/api/v1/speakers/',
+                '/api/v1/plugs/',
+                '/api/v1/routines/',
+                '/api/v1/signal-map/',
+            )
         ) or self.path in (
+            '/api/v1/shortcuts/key',
+            '/api/v1/shortcuts/key/revoke',
             '/api/v1/automation/settings',
             '/api/v1/storage/password',
             '/api/v1/storage/eject',
@@ -3739,6 +4190,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.automation_settings_json(login)
         if self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin'):
             return self.reply(403, b'Cross-site request refused', 'text/plain; charset=utf-8')
+        if self.path.split('?', 1)[0] == '/api/v1/speakers/play':
+            return self.speaker_play()  # a voice message is larger than every other request
+        if self.path == '/api/v1/speakers/say':
+            return self.speaker_say()
         try:
             length = int(self.headers.get('Content-Length') or 0)
             if length < 0 or self.headers.get('Transfer-Encoding'):
@@ -3771,6 +4226,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.dns_allowlist(length)
         if self.path == '/api/v1/mac/cleanup':
             return self.mac_cleanup(length)
+        if self.path in ('/api/v1/plugs/switch', '/api/v1/plugs/schedule'):
+            return self.plug_action(length)
+        if self.path.startswith(('/api/v1/shortcuts/', '/api/v1/routines/')):
+            if home_automation is None:
+                return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+            if self.path == '/api/v1/shortcuts/run':
+                return self.shortcut_run(length)
+            return self.routine_action(length)
+        if self.path.startswith('/api/v1/signal-map/'):
+            return self.signal_map_action(length)
         if self.path == '/api/v1/dns/device-filter':
             return self.dns_device_filter(length)
         if self.path == '/api/v1/dns/protection':
@@ -3788,6 +4253,230 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path in ('/network-map/schedule', '/api/v1/network/schedule'):
             return self.schedule(login, length)
         return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+
+    def small_get(self, path):
+        if path == '/api/v1/notifications':
+            return self.reply_json(200, notifications_view())
+        if path == '/api/v1/speakers':
+            return self.reply_json(200, speakers_view())
+        if path == '/api/v1/plugs':
+            return self.reply_json(200, plugs_view())
+        if path == '/api/v1/backups':
+            return self.reply_json(200, backups_view())
+        if path == '/api/v1/internet/report':
+            query = urllib.parse.parse_qs(self.path.partition('?')[2], max_num_fields=1)
+            month = (query.get('month') or [None])[0]
+            if month is not None and not internet_health.MONTH.fullmatch(month):
+                return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid month.'})
+            return self.reply_json(200, internet_health.month_report(INTERNET_ARCHIVE, month))
+        if path == '/api/v1/routines':
+            if home_automation is None:
+                return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+            return self.reply_json(200, routines_view())
+        if path in ('/api/v1/signal-map', '/api/v1/home-day', '/api/v1/radar'):
+            if signal_map is None or home_diary is None:
+                return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+            if path == '/api/v1/radar':
+                return self.reply_json(200, signal_map.radar_view())
+            with _lock:
+                names = device_names(_data)
+            source = signal_map if path == '/api/v1/signal-map' else home_diary
+            return self.reply_json(200, source.view(names))
+        return self.speaker_message()
+
+    def signal_map_action(self, length):
+        """Save or remove measured spots of the Wi-Fi signal map (action token required)."""
+        actions = (
+            {}
+            if signal_map is None
+            else {
+                '/api/v1/signal-map/point': signal_map.add_point,
+                '/api/v1/signal-map/remove': signal_map.remove_points,
+            }
+        )
+        action = actions.get(self.path)
+        if action is None:
+            return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+        try:
+            action(json.loads(self.rfile.read(length)))
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid request.'})
+        except OSError:
+            return self.reply_json(503, {'status': 'unavailable', 'message': ''})
+        return self.reply_json(200, {'status': 'saved', 'message': ''})
+
+    def routine_action(self, length):
+        """Owner settings for Siri & Shortcuts and on-demand routines (action token required)."""
+        try:
+            body = json.loads(self.rfile.read(length) or b'{}')
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid request.'})
+        if self.path == '/api/v1/shortcuts/key':
+            return self.reply_json(200, {'status': 'created', 'key': home_automation.create_key()})
+        if self.path == '/api/v1/shortcuts/key/revoke':
+            home_automation.revoke_key()
+            return self.reply_json(200, {'status': 'revoked', 'message': ''})
+        if self.path == '/api/v1/routines/goodnight/settings':
+            try:
+                home_automation.save_goodnight(body)
+            except ValueError:
+                return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid routine.'})
+            return self.reply_json(200, {'status': 'saved', 'message': ''})
+        if self.path == '/api/v1/routines/home':
+            try:
+                request = home_routines_request(body)
+            except ValueError:
+                return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid routine.'})
+            reply = plugs_call({'request': 'routines', 'routines': request})
+            return self.reply_json(
+                plug_reply_status(reply['status']),
+                {'status': reply['status'], 'message': str(reply.get('message', ''))[:200]},
+            )
+        if self.path == '/api/v1/routines/goodnight':
+            status, _, announced = home_automation.run_goodnight(
+                plugs_view, plugs_call, speaker_call
+            )
+            return self.reply_json(
+                503 if status == 'unavailable' else 200,
+                {'status': status, 'message': '', 'announced': announced},
+            )
+        return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+
+    def shortcut_run(self, length):
+        """POST /api/v1/shortcuts/run from an iPhone Shortcut: Authorization: Bearer KEY,
+        {action: on|off|toggle|status|goodnight, plug?: name, language?: en|es}. Plain-text answer
+        that the Shortcut can show or speak."""
+
+        def answer(code, key, language, *values):
+            text = home_automation.spoken(key, language, *values)
+            return self.reply(code, text.encode('utf-8'), 'text/plain; charset=utf-8')
+
+        if not home_automation.key_matches(self.headers.get('Authorization')):
+            return self.reply(
+                401,
+                b'This Shortcut key was replaced or removed. Create a new one in LEON Home.',
+                'text/plain; charset=utf-8',
+            )
+        try:
+            action, wanted, language = home_automation.shortcut_request(
+                json.loads(self.rfile.read(length))
+            )
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply(400, b'Invalid request.', 'text/plain; charset=utf-8')
+        if action == 'goodnight':
+            status, _, _ = home_automation.run_goodnight(plugs_view, plugs_call, speaker_call)
+            key = {'unavailable': 'unavailable', 'applied': 'goodnight'}.get(
+                status, 'goodnightPartial'
+            )
+            return answer(503 if status == 'unavailable' else 200, key, language)
+        view = plugs_view()
+        if view['status'] != 'ok':
+            return answer(503, 'unavailable', language)
+        plug = home_automation.find_plug(view['plugs'], wanted)
+        if plug is None:
+            return answer(404, 'unknown', language, wanted[:64])
+        on = plug['on']
+        if action != 'status' and not (action == 'toggle' and on is None):
+            target = (not on) if action == 'toggle' else action == 'on'
+            reply = plugs_call({'request': 'switch', 'plug': plug['id'], 'on': target})
+            on = reply.get('on') if type(reply.get('on')) is bool else None
+        if on is None:
+            return answer(504, 'silent', language, plug['name'])
+        return answer(200, 'on' if on else 'off', language, plug['name'])
+
+    def plug_action(self, length):
+        """POST /api/v1/plugs/switch {plug, on} or /api/v1/plugs/schedule {plug, schedule|null}."""
+        try:
+            content_type = (self.headers.get('Content-Type') or '').split(';', 1)[0].strip()
+            if content_type != 'application/json':
+                raise ValueError('Invalid content type')
+            request = plug_request(self.path, json.loads(self.rfile.read(length)))
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid request.'})
+        reply = plugs_call(request)
+        body = {'status': reply['status'], 'message': str(reply.get('message', ''))[:200]}
+        if type(reply.get('on')) is bool:
+            body['on'] = reply['on']
+        return self.reply_json(plug_reply_status(reply['status']), body)
+
+    def speaker_say(self):
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+            if self.headers.get('Transfer-Encoding') or not 0 < length <= 2048:
+                raise ValueError('Invalid body length')
+            if (self.headers.get('Content-Type') or '').split(';', 1)[
+                0
+            ].strip() != 'application/json':
+                raise ValueError('Invalid content type')
+            request = speaker_say_request(json.loads(self.rfile.read(length)))
+        except (ValueError, UnicodeError, RecursionError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid message.'})
+        reply, _ = speaker_call(request)
+        return self.speaker_reply(reply)
+
+    def speaker_play(self):
+        """POST /api/v1/speakers/play?speaker=ID&volume=50 with a WAV body (16-bit PCM, ≤ 60 s)."""
+        try:
+            query = urllib.parse.parse_qs(
+                self.path.partition('?')[2], max_num_fields=2, strict_parsing=True
+            )
+            speaker, volume = query['speaker'], query['volume']
+            if len(speaker) != 1 or len(volume) != 1 or not SPEAKER_ID.fullmatch(speaker[0]):
+                raise ValueError('Invalid speaker')
+            if volume[0] not in {str(value) for value in SPEAKER_VOLUMES}:
+                raise ValueError('Invalid volume')
+            if (self.headers.get('Content-Type') or '').split(';', 1)[0].strip() != 'audio/wav':
+                raise ValueError('Invalid content type')
+            length = int(self.headers.get('Content-Length') or 0)
+            if self.headers.get('Transfer-Encoding') or not 44 < length <= SPEAKER_MAX_AUDIO:
+                return self.reply_json(
+                    413, {'status': 'invalid', 'message': 'Choose an audio of up to 1 minute.'}
+                )
+        except (KeyError, ValueError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid message.'})
+        audio = self.rfile.read(length)
+        if len(audio) != length:
+            return self.reply_json(
+                400, {'status': 'invalid', 'message': 'The audio arrived incomplete.'}
+            )
+        request = {
+            'request': 'play',
+            'speaker': speaker[0],
+            'volume': int(volume[0]),
+            'bytes': length,
+        }
+        reply, _ = speaker_call(request, audio)
+        return self.speaker_reply(reply)
+
+    def speaker_reply(self, reply):
+        body = {'status': reply['status'], 'message': str(reply.get('message', ''))[:200]}
+        if isinstance(reply.get('id'), str) and SPEAKER_MESSAGE_ID.fullmatch(reply['id']):
+            body['id'] = reply['id']
+        return self.reply_json(speaker_reply_status(reply['status']), body)
+
+    def speaker_message(self):
+        """GET /api/v1/speakers/message?id=…: the exact audio a speaker played, kept for a day."""
+        query = (
+            urllib.parse.parse_qs(self.path.partition('?')[2], max_num_fields=1)
+            if len(self.path) <= 256
+            else {}
+        )
+        message_id = (query.get('id') or [''])[0]
+        if not SPEAKER_MESSAGE_ID.fullmatch(message_id):
+            return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+        reply, audio = speaker_call({'request': 'recording', 'id': message_id})
+        if reply['status'] != 'ok' or not audio.startswith(b'RIFF'):
+            return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'audio/wav')
+        self.send_header('Content-Length', str(len(audio)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Security-Policy', "default-src 'none'; sandbox")
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.end_headers()
+        self.wfile.write(audio)
+        return None
 
     def same_origin(self):
         """A browser request's Origin names this panel. Tailscale Serve proxying to a unix socket
@@ -4244,7 +4933,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             script = "connect-src 'self'; "  # the service worker caches same-origin brand assets
         self.send_header(
             'Content-Security-Policy',
-            f"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; {script}"
+            f"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; {script}"
             "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         )
         self.send_header('X-Content-Type-Options', 'nosniff')

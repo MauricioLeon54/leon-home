@@ -1,5 +1,5 @@
 // App frame: safe areas, a translucent navbar that condenses, a translucent tab bar and the
-// push / pop / tab View Transitions. The app keeps its dark palette in either system theme.
+// push / pop / tab View Transitions. From 1024 px the tab bar is a rail at the left.
 @use '../tokens' as *;
 @use '../mixins' as *;
 
@@ -17,7 +17,7 @@ html {
 body {
   margin: 0;
   background: color('bg');
-  color: color('bone');
+  color: color('text');
   font: var(--text-m) / 1.45 $text-font;
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
@@ -38,7 +38,7 @@ a {
   color: inherit;
 }
 :focus-visible {
-  outline: 2px solid color('bone');
+  outline: 2px solid color('text');
   outline-offset: 2px;
 }
 .sr {
@@ -99,7 +99,7 @@ $column: 720px;
     border-color var(--duration-fast) var(--ease-smooth-out);
 
   &.is-condensed {
-    background: rgba(14, 14, 14, 0.78);
+    background: veil(0.93);
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     backdrop-filter: blur(20px) saturate(1.4);
     border-bottom-color: color('line');
@@ -129,7 +129,7 @@ $column: 720px;
   padding: 0 8px;
   border: 0;
   background: none;
-  color: color('bone');
+  color: color('text');
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -153,7 +153,7 @@ $column: 720px;
   grid-template-columns: repeat(4, 1fr);
   height: calc(var(--tab-height) + env(safe-area-inset-bottom));
   padding: 0 var(--column-inset) env(safe-area-inset-bottom);
-  background: rgba(14, 14, 14, 0.82);
+  background: veil(0.95);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
   @include hairline;
@@ -165,14 +165,14 @@ $column: 720px;
     justify-content: center;
     gap: 2px;
     min-height: $tap;
-    color: color('ash');
+    color: color('muted');
     text-decoration: none;
     font-size: 11px;
     font-weight: 500;
     transition: color var(--duration-quick) var(--ease-smooth-out);
 
     &[aria-current] {
-      color: color('bone');
+      color: color('text');
     }
     &:active {
       opacity: 0.6;
@@ -196,7 +196,70 @@ $column: 720px;
   padding: calc(48px + env(safe-area-inset-top)) var(--gutter);
 
   p {
-    color: color('ash');
+    color: color('muted');
+  }
+}
+
+// A computer or a wide iPad: the sections stand at the left and pages get the width they can use.
+@media (min-width: $rail-min) {
+  .app {
+    --rail: 220px;
+    --column-inset: 48px;
+    padding-left: var(--rail);
+  }
+  .view {
+    max-width: 760px;
+    margin: 0;
+    padding-inline: var(--column-inset);
+    padding-bottom: 64px;
+    box-sizing: content-box;
+
+    &:has(> .page > .home) {
+      max-width: 1120px;
+    }
+  }
+  .navbar {
+    left: var(--rail);
+  }
+  .tabbar {
+    inset: 0 auto 0 0;
+    width: var(--rail);
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
+    padding: 84px 12px 24px;
+    border-top: 0;
+    background: #0e0e0e url('/brand/wordmark.png') 24px 30px / 84px auto no-repeat; // the brand's ground, in both themes
+    backdrop-filter: none;
+
+    a {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 12px;
+      padding: 0 14px;
+      border-radius: 12px;
+      color: #b5b0a6;
+      font-size: var(--text-m);
+
+      &[aria-current] {
+        background: rgba(238, 234, 227, 0.13);
+        color: #eeeae3;
+      }
+      @include hover {
+        &:hover:not([aria-current]) {
+          color: #eeeae3;
+        }
+      }
+      &:focus-visible {
+        outline-color: #eeeae3;
+        outline-offset: -2px;
+      }
+    }
+    .icon {
+      width: 20px;
+      height: 20px;
+    }
   }
 }
 

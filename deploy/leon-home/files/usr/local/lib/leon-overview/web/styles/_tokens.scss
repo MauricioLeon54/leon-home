@@ -2,25 +2,55 @@
 // because TypeScript reads motion durations at runtime. Sass-only values (breakpoints) stay here.
 @use 'sass:map';
 
-$colors: (
+// The same bone and obsidian as the Docs hub and the Mac app. The system decides the theme.
+$dark: (
   'bg': #0e0e0e,
-  'surface': #161615,
-  'raised': #1d1d1b,
-  'bone': #eeeae3,
-  'ash': #a39e94,
-  'line': rgba(238, 234, 227, 0.09),
-  'line-strong': rgba(238, 234, 227, 0.18),
+  'surface': #1a1a18,
+  'raised': #232321,
+  'text': #eeeae3,
+  'muted': #a8a399,
+  'line': #2b2a27,
+  'line-strong': #47443e,
   'good': #75b891,
   'warn': #d4a866,
   // Destructive actions and failed state; distinct from warn (needs attention)
-  'danger': #e5857a,
+  'danger': #ec8f84,
   'down': #9fc3e8,
   'up': #d9a3c7,
-  'ink': #111110,
+  'on-action': #111110,
   'off': #3a3a37,
-  // Surfaces with a single use: the router's port well and its sockets
-  'well': #0b0b0a,
+  'thumb': #eeeae3,
+  // The router's port panel and its sockets
+  'well': #141413,
   'socket': #050505,
+  'selected': #3b3a36,
+  // Areas and bars, where the text colours above would be too heavy
+  'fill-good': #75b891,
+  'fill-warn': #d4a866,
+  'fill-danger': #e5857a,
+);
+$light: (
+  'bg': #f8f7f5,
+  'surface': #ffffff,
+  'raised': #f0eeea,
+  'text': #171614,
+  'muted': #66625a,
+  'line': #e5e2dc,
+  'line-strong': #c9c4bb,
+  'good': #2f7d54,
+  'warn': #86600f,
+  'danger': #ad3126,
+  'down': #2f6da8,
+  'up': #9a3f78,
+  'on-action': #f8f5ee,
+  'off': #d6d1c8,
+  'thumb': #ffffff,
+  'well': #f0eeea,
+  'socket': #171614,
+  'selected': #ffffff,
+  'fill-good': #7cc09a,
+  'fill-warn': #e3b768,
+  'fill-danger': #e58c80,
 );
 
 $type: (
@@ -32,7 +62,7 @@ $type: (
 
 $radii: (
   'radius-s': 10px,
-  'radius-m': 14px,
+  'radius-m': 16px,
   'radius-l': 20px,
 );
 
@@ -89,11 +119,21 @@ $narrow-max: 420px;
 $wide-min: 560px;
 $desktop-min: 900px;
 
+$rail-min: 1024px;
+
 $tap: 44px;
 
 @function color($name) {
-  @if not map.has-key($colors, $name) {
+  @if not map.has-key($dark, $name) {
     @error 'Unknown colour token #{$name}';
   }
   @return var(--#{$name});
+}
+/// A wash of a colour over whatever is underneath.
+@function tint($share, $name: 'text') {
+  @return color-mix(in srgb, #{color($name)} #{$share * 100%}, transparent);
+}
+/// The page's own ground, see-through: bars that content scrolls under.
+@function veil($share) {
+  @return color-mix(in srgb, var(--bg) #{$share * 100%}, transparent);
 }

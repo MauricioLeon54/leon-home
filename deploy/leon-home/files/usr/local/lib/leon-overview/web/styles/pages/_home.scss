@@ -1,7 +1,15 @@
-// Home layout: the status moment and side-by-side pairs.
+// Home: the status sentence is the title, then shortcuts and sections, in two columns when there is room.
 @use '../tokens' as *;
 @use '../mixins' as *;
 
+.view:has(> .page > .home) > .large-title {
+  // The page's name, quiet: the sentence under it says more.
+  padding: 4px 0 2px;
+  color: color('muted');
+  font-size: var(--text-m);
+  font-weight: 600;
+  letter-spacing: 0;
+}
 .status {
   padding-bottom: 4px;
 
@@ -9,7 +17,7 @@
     margin-top: 14px;
   }
   &.is-stale .status-line {
-    color: color('ash');
+    color: color('muted');
   }
 }
 .status-line {
@@ -33,16 +41,73 @@
   flex-wrap: wrap;
   gap: 4px 16px;
   margin-top: 12px;
-  color: color('ash');
+  color: color('muted');
 }
 .card .buttons {
   margin-top: 18px;
 }
-.pair {
-  @include wide {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 24px;
+// Tiles for a thumb: as many as fit in one row, and the last ones on a second.
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin-top: 22px;
+
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+
+    > a {
+      grid-column: span 2;
+    }
+    // Five tiles: three and two, without a hole.
+    > a:nth-child(4):nth-last-child(2),
+    > a:nth-child(5):last-child,
+    > a:first-child:nth-last-child(-n + 2),
+    > a:first-child:nth-last-child(2) + a {
+      grid-column: span 3;
+    }
+  }
+}
+.shortcut {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 84px;
+  padding: 13px 14px 12px;
+  border: 1px solid color('line');
+  border-radius: var(--radius-m);
+  background: color('surface');
+  color: color('text');
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  transition: transform var(--duration-quick) var(--ease-smooth-out);
+
+  &:active {
+    transform: scale(var(--scale-medium));
+  }
+  @include hover {
+    &:hover {
+      border-color: color('line-strong');
+    }
+  }
+}
+@media (min-width: $rail-min) {
+  .home {
+    columns: 2;
+    column-gap: 40px;
+
+    > .status,
+    > .shortcuts {
+      column-span: all;
+    }
+    > .group {
+      break-inside: avoid;
+      margin-top: 0;
+      padding-top: 28px;
+    }
   }
 }
 .home .group > .list + .link-button,

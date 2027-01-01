@@ -1,9 +1,10 @@
-import type { Schedule } from './contracts.js';
-import type { ProtectionKey } from './contracts/dns.js';
-import type { HardwareActions } from './contracts/hardware.js';
-import type { AutomationSettingsRequest, StoragePasswordRequest } from './contracts/storage.js';
+import type { ProtectionKey } from '../contracts/dns.js';
+import type { HardwareActions } from '../contracts/hardware.js';
+import type { Schedule } from '../contracts/network.js';
+import { SPEAKER_MAX_AUDIO_BYTES, type SpeakerVolume } from '../contracts/speakers.js';
+import type { AutomationSettingsRequest, StoragePasswordRequest } from '../contracts/storage.js';
+import { t } from '../i18n/index.js';
 import { record, string } from './decode.js';
-import { t } from './i18n/index.js';
 
 /**
  * The address the browser asks for. Tailscale Serve sends /api to Pi-hole on every LEÓN Home, so the
@@ -119,9 +120,11 @@ interface ActionRequests extends HardwareActions, NetworkActions {
   // Records the owner's approval only; the Mac pulls it over its own SSH and applies its own plan.
   '/api/v1/mac/cleanup': { planId: string };
 }
-async function send(path: string, body: unknown, token: string): Promise<{ httpStatus: number; ok: boolean; outcome: string; message: string; data: Record<string, unknown> }> {
+/** A request body: JSON, or raw bytes with their own type (a voice message). */
+type Payload = { json: unknown } | { bytes: ArrayBuffer; type: string };
+async function send(path: string, payload: Payload, token: string, timeoutMs: number): Promise<{ httpStatus: number; ok: boolean; outcome: string; message: string; data: Record<string, unknown> }> {
   const controller = new AbortController(),
-    timeout = setTimeout(() => controller.abort(), 60000);
+    timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(apiUrl(path), {
       method: 'POST',
@@ -129,8 +132,8 @@ async function send(path: string, body: unknown, token: string): Promise<{ httpS
       credentials: 'same-origin',
       redirect: 'error',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', 'X-Leon-Token': token },
-      body: JSON.stringify(body),
+      headers: { 'Content-Type': 'json' in payload ? 'application/json' : payload.type, 'X-Leon-Token': token },
+      body: 'json' in payload ? JSON.stringify(payload.json) : payload.bytes,
     });
     let outcome = 'invalid',
       message = '',
@@ -161,11 +164,14 @@ async function renewToken(): Promise<string | null> {
  * Every action. The panel forgets its tokens when it restarts (an update), so an app left open holds a
  * dead one. 403 means the request was refused before anything ran: one retry with a new token is safe.
  */
-async function postJson(path: string, body: unknown, token: string): ReturnType<typeof send> {
-  const first = await send(path, body, token);
+async function postJson(path: string, body: unknown, token: string, timeoutMs = 60000): ReturnType<typeof send> {
+  return postPayload(path, { json: body }, token, timeoutMs);
+}
+async function postPayload(path: string, payload: Payload, token: string, timeoutMs: number): ReturnType<typeof send> {
+  const first = await send(path, payload, token, timeoutMs);
   if (first.httpStatus !== 403) return first;
   const renewed = await renewToken();
-  return renewed === null || renewed === token ? first : send(path, body, renewed);
+  return renewed === null || renewed === token ? first : send(path, payload, renewed, timeoutMs);
 }
 
 export type ActionResult = Awaited<ReturnType<typeof postJson>>;
@@ -189,4 +195,69 @@ export async function readStoragePassword(body: StoragePasswordRequest, token: s
   const result = await postJson('/api/v1/storage/password', body, token);
   if (result.ok && result.outcome === 'shown') return { password: string(result.data.password, 128) };
   return { reason: result.message || t('The password is not available') };
+}
+
+// The speaker service answers when the message has finished playing: speech, connecting and up to a minute of audio.
+const SPEAKER_TIMEOUT_MS = 150_000;
+/** Speak text on one speaker (Spanish voice). Outcome: played, unverified, busy, refused, unavailable or invalid. */
+export function postSpeakerSay(body: { speaker: string; text: string; volume: SpeakerVolume }, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/speakers/say', body, token, SPEAKER_TIMEOUT_MS);
+}
+/** Play a 16-bit PCM WAV of up to a minute on one speaker. */
+export async function postSpeakerAudio(wav: Blob, speaker: string, volume: SpeakerVolume, token: string): Promise<ActionResult> {
+  const query = new URLSearchParams({ speaker, volume: String(volume) });
+  return postPayload(`/api/v1/speakers/play?${query.toString()}`, { bytes: await wav.arrayBuffer(), type: 'audio/wav' }, token, SPEAKER_TIMEOUT_MS);
+}
+/** The exact audio a speaker played, kept by the Pi for a day; null when it is no longer kept. */
+export async function readSpeakerMessage(id: string, signal: AbortSignal): Promise<Blob | null> {
+  const response = await fetch(apiUrl(`/api/v1/speakers/message?id=${encodeURIComponent(id)}`), { cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal });
+  if (!response.ok) return null;
+  const length = Number(response.headers.get('Content-Length'));
+  if (response.headers.get('Content-Type') !== 'audio/wav' || !(length > 0 && length <= SPEAKER_MAX_AUDIO_BYTES)) return null;
+  const blob = await response.blob();
+  return blob.size === length ? blob : null;
+}
+
+// The plug service may wait a few seconds for a plug that does not answer, then confirms with a read.
+const PLUG_TIMEOUT_MS = 45_000;
+/** Switch one plug. Outcome: applied, unverified (the plug did not confirm), refused, unavailable or invalid. */
+export function postPlugSwitch(body: { plug: string; on: boolean }, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/plugs/switch', body, token, PLUG_TIMEOUT_MS);
+}
+/** Save (or remove with null) one plug's weekly window: on at the start, off at the end. Outcome: saved or invalid. */
+export function postPlugSchedule(body: { plug: string; schedule: Schedule | null }, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/plugs/schedule', body, token);
+}
+
+// Good night may wait for every plug and then for the announcement to finish playing.
+const ROUTINE_TIMEOUT_MS = 150_000;
+/** Every plug off, then the optional announcement. Outcome: applied, unverified (a plug did not confirm) or unavailable. */
+export function postGoodnight(token: string): Promise<ActionResult> {
+  return postJson('/api/v1/routines/goodnight', {}, token, ROUTINE_TIMEOUT_MS);
+}
+/** Save the good-night announcement; both null removes it. Outcome: saved or invalid. */
+export function postGoodnightSettings(body: { speaker: string | null; text: string | null }, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/routines/goodnight/settings', body, token);
+}
+/** Save presence routines and away mode. people are device addresses. Outcome: saved or invalid. */
+export function postHomeRoutines(body: { people: Array<string>; arrive: boolean; leave: boolean; away: boolean }, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/routines/home', body, token, PLUG_TIMEOUT_MS);
+}
+/** Save one measured spot of the Wi-Fi signal map. Outcome: saved, invalid or unavailable. */
+export function postSignalPoint(body: { x: number; y: number; dbm: number; low: number; high: number }, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/signal-map/point', body, token);
+}
+/** Remove one measured spot by its time, or every spot with null. Outcome: saved, invalid or unavailable. */
+export function removeSignalPoints(at: number | null, token: string): Promise<ActionResult> {
+  return postJson('/api/v1/signal-map/remove', { at }, token);
+}
+/** A new Siri & Shortcuts key, replacing any previous one; null when it was not created. */
+export async function createShortcutKey(token: string): Promise<string | null> {
+  const result = await postJson('/api/v1/shortcuts/key', {}, token);
+  const key = result.data.key;
+  return result.ok && typeof key === 'string' && /^[A-Za-z0-9_-]{32}$/.test(key) ? key : null;
+}
+/** Remove the key: every Shortcut that uses it stops working. */
+export function revokeShortcutKey(token: string): Promise<ActionResult> {
+  return postJson('/api/v1/shortcuts/key/revoke', {}, token);
 }

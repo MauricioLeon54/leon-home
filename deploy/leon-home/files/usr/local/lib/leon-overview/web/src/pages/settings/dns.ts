@@ -38,7 +38,8 @@ export function renderDns(context: RouteContext): PageView {
             isBusy: busy,
             onPause: seconds => void run(() => pauseDns(seconds, token)),
             setBlocking: enabled => run(() => setDnsBlocking(enabled, token)),
-          }
+          },
+          true
         ),
         ...filteringSections(view.filtering, {
           isBusy: busy,

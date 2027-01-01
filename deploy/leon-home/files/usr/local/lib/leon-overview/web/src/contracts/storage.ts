@@ -1,4 +1,4 @@
-import { boolean, integer, items, nullable, nullableNumber, number, oneOf, optionalBoolean, optionalList, record, string } from '../decode.js';
+import { boolean, integer, items, nullable, nullableNumber, number, oneOf, optionalBoolean, optionalList, record, string } from '../core/decode.js';
 
 /**
  * Storage tab wire contracts. overview.py's storage_view(), files_view() and automation_view()

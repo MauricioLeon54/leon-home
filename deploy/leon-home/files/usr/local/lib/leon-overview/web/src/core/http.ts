@@ -1,4 +1,4 @@
-import { readGetJson, ReadStatusError } from '../api.js';
+import { readGetJson, ReadStatusError } from './api.js';
 
 /** Why a read failed; pages word each kind differently ("Sign in again" vs "Not answering"). */
 export type HttpFailure = 'offline' | 'timeout' | 'forbidden' | 'server' | 'invalid';

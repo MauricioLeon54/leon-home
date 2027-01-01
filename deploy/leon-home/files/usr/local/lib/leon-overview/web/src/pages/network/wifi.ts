@@ -1,7 +1,7 @@
-import type { Device, Traffic, ViewContext } from './contracts.js';
-import { t } from './i18n/index.js';
-import { hasKey } from './presentation.js';
-import { $, text, time } from './presentation.js';
+import type { Device, Traffic, ViewContext } from '../../contracts/network.js';
+import { hasKey } from '../../core/presentation.js';
+import { $, text, time } from '../../core/presentation.js';
+import { t } from '../../i18n/index.js';
 export function bandName(band: string | null | undefined) {
   const labels = { '2.4GHz': t('2.4 GHz'), '5GHz': '5 GHz', '5GHz_1': '5 GHz (1)', '5GHz_2': '5 GHz (2)', 'DC': t('Dual band'), 'wifi7-mld': t('Wi-Fi 7 multi-link') };
   return band !== null && band !== undefined && band !== '' && hasKey(labels, band) ? labels[band] : t('Unknown');

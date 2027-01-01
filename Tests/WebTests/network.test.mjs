@@ -230,6 +230,7 @@ for (const browserType of [chromium, webkit]) {
     await app.page.getByRole('radio', { name: 'Ports' }).click();
     await app.page.getByText('Ethernet ports').waitFor();
     assert.equal(url(app.page).search, '?view=ports');
+    assert.equal(await app.page.getByRole('link', { name: /Signal map|Radio radar|Home timeline/ }).count(), 0, 'this node has no signal map');
     await app.page.getByRole('radio', { name: 'Map' }).click();
     await app.page.locator('a.node').first().waitFor();
     assert.equal(url(app.page).pathname + url(app.page).search, '/network');

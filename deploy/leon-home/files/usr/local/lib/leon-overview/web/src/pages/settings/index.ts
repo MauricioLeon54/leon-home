@@ -1,44 +1,43 @@
-import { h } from '../../core/dom.js';
+import type { Session } from '../../contracts/session.js';
+import { h, ICONS } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { t } from '../../i18n/index.js';
 import { list, type ListRow } from '../../ui/list.js';
 import { section } from '../../ui/section.js';
 import { languageSection } from './languageSection.js';
 
-/** Phase 2 adds Raspberry Pi, DNS and devices here; only pages that exist are listed. */
-export function renderSettings(context: RouteContext): PageView {
-  const network: Array<ListRow> = [
-    { kind: 'navigation', title: t('Router & ports'), href: '/network?view=ports' },
-    { kind: 'navigation', title: t('Drives & sharing'), href: '/storage' },
-    ...(context.session.features.automation ? [{ kind: 'navigation', title: t('Automation'), href: '/storage/automation' } satisfies ListRow] : []),
-  ];
+function row(path: string, title: string, href: string, more: { detail?: string; value?: string } = {}): ListRow {
+  return { kind: 'navigation', title, href, leading: { kind: 'icon', path }, ...more };
+}
+const when = (isAvailable: boolean, item: ListRow): ReadonlyArray<ListRow> => (isAvailable ? [item] : []);
+
+/** What the home does, then the node behind it, then this app. Only what this node has is listed. */
+function groups({ features, version, availableVersion }: Session): { home: ReadonlyArray<ListRow>; node: ReadonlyArray<ListRow>; app: ReadonlyArray<ListRow> } {
   return {
-    element: h('div', { className: 'page' }, [
-      section({}, [
-        list([
-          { kind: 'navigation', title: 'Raspberry Pi', href: '/settings/raspberry' },
-          { kind: 'navigation', title: t('DNS & filtering'), href: '/settings/dns' },
-          { kind: 'navigation', title: t('Phone alerts'), detail: t('Get alerts on your iPhone'), href: '/settings/notifications' },
-        ]),
-      ]),
-      section({}, [list(network)]),
-      languageSection(),
-      section({}, [list([{ kind: 'navigation', title: t('Pi-hole admin'), detail: t('Opens the Pi-hole console'), href: '/admin/' }])]),
-      section({}, [
-        list([
-          ...(context.session.features.updates
-            ? [
-                {
-                  kind: 'navigation',
-                  title: t('Updates'),
-                  href: '/updates',
-                  ...(context.session.availableVersion === null ? {} : { value: t('{0} available', context.session.availableVersion) }),
-                } satisfies ListRow,
-              ]
-            : []),
-          { kind: 'navigation', title: t('About'), href: '/settings/about', ...(context.session.version === null ? {} : { value: context.session.version }) },
-        ]),
-      ]),
-    ]),
+    home: [
+      ...when(features.plugs, row(ICONS.plug, t('Plugs'), '/plugs', { detail: t('Switch and schedule your Wi-Fi plugs') })),
+      ...when(features.speakers, row(ICONS.speaker, t('Speakers'), '/speakers', { detail: t('Speak or send a voice message home') })),
+      row(ICONS.shield, t('DNS & filtering'), '/settings/dns'),
+      row(ICONS.ports, t('Router & ports'), '/network?view=ports'),
+      row(ICONS.storage, t('Drives & sharing'), '/storage'),
+    ],
+    node: [
+      row(ICONS.board, 'Raspberry Pi', '/settings/raspberry'),
+      row(ICONS.bell, t('Phone alerts'), '/settings/notifications', { detail: t('Get alerts on your iPhone') }),
+      ...when(features.backups, row(ICONS.backup, t('Backups'), '/settings/backups', { detail: t('Nightly backup and its copies') })),
+      ...when(features.automation, row(ICONS.automation, t('Automation'), '/storage/automation')),
+      row(ICONS.console, t('Pi-hole admin'), '/admin/', { detail: t('Opens the Pi-hole console') }),
+    ],
+    app: [
+      ...when(features.updates, row(ICONS.update, t('Updates'), '/updates', availableVersion === null ? {} : { value: t('{0} available', availableVersion) })),
+      row(ICONS.info, t('About'), '/settings/about', version === null ? {} : { value: version }),
+    ],
+  };
+}
+
+export function renderSettings(context: RouteContext): PageView {
+  const { home, node, app } = groups(context.session);
+  return {
+    element: h('div', { className: 'page' }, [section({ title: t('Your home') }, [list(home)]), section({ title: 'LEÓN Home' }, [list(node)]), languageSection(), section({}, [list(app)])]),
   };
 }

@@ -23,7 +23,7 @@ $ping-period: 2.8s;
     height: $mark;
     border-radius: 50%;
     border: 1px solid color('line-strong');
-    background: color('surface') url('/brand/symbol.png') center / 26px no-repeat;
+    background: #0e0e0e url('/brand/symbol.png') center / 26px no-repeat;
   }
   .body {
     display: flex;
@@ -36,13 +36,13 @@ $ping-period: 2.8s;
     @include ellipsis;
   }
   .meta {
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
     @include numeric;
   }
 }
 .node.den {
-  color: color('bone');
+  color: color('text');
   text-decoration: none;
   display: flex;
   align-items: center;
@@ -111,19 +111,19 @@ $ping-period: 2.8s;
   margin: 0;
   font-size: var(--text-m);
   font-weight: 600;
-  color: color('bone');
+  color: color('text');
 
   .conn {
     width: 16px;
     height: 16px;
     fill: none;
-    stroke: color('ash');
+    stroke: color('muted');
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .count {
-    color: color('ash');
+    color: color('muted');
     font-weight: 400;
     font-size: var(--text-s);
     @include numeric;
@@ -139,7 +139,7 @@ $ping-period: 2.8s;
 // Device tiles
 .tiles .node {
   text-decoration: none;
-  color: color('bone');
+  color: color('text');
   display: grid;
   grid-template-columns: $glyph minmax(0, 1fr) auto;
   align-items: center;
@@ -164,7 +164,7 @@ $ping-period: 2.8s;
     }
   }
   &.selected {
-    border-color: color('bone');
+    border-color: color('text');
     background: color('raised');
   }
   .glyph {
@@ -189,7 +189,7 @@ $ping-period: 2.8s;
       border-radius: 50%;
     }
     &::after {
-      background: color('ash');
+      background: color('muted');
       border: 2px solid color('surface');
     }
   }
@@ -197,7 +197,7 @@ $ping-period: 2.8s;
     width: 22px;
     height: 22px;
     fill: none;
-    stroke: color('bone');
+    stroke: color('text');
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -215,7 +215,7 @@ $ping-period: 2.8s;
   .meta {
     display: flex;
     align-items: center;
-    color: color('ash');
+    color: color('muted');
     font-size: 12px;
     @include ellipsis;
 
@@ -241,10 +241,10 @@ $ping-period: 2.8s;
   }
   &.is-away {
     .art {
-      stroke: color('ash');
+      stroke: color('muted');
     }
     .name {
-      color: color('ash');
+      color: color('muted');
     }
   }
   &.is-unknown .glyph {
@@ -253,11 +253,11 @@ $ping-period: 2.8s;
 
     &::after {
       background: color('surface');
-      border: 1.5px solid color('ash');
+      border: 1.5px solid color('muted');
     }
   }
   &.is-paused .glyph {
-    border-color: rgba(212, 168, 102, 0.55);
+    border-color: tint(0.55, 'warn');
   }
   // First paint: transitions.dev staggered reveal
   &.is-entering {
@@ -345,7 +345,7 @@ $ping-period: 2.8s;
   min-width: 60px;
   min-height: 0;
   padding: 10px 4px 8px;
-  color: color('bone');
+  color: color('text');
   font: inherit;
   cursor: pointer;
   border-radius: var(--radius-m);
@@ -359,7 +359,7 @@ $ping-period: 2.8s;
 }
 .port.selected {
   border-color: color('line-strong');
-  background: rgba(238, 234, 227, 0.04);
+  background: tint(0.04);
 }
 .port .leds {
   display: flex;
@@ -379,7 +379,7 @@ $ping-period: 2.8s;
 }
 .port .led.unknown {
   background: none;
-  border: 1px solid color('ash');
+  border: 1px solid color('muted');
 }
 .jack {
   width: 44px;
@@ -408,7 +408,7 @@ $ping-period: 2.8s;
 }
 .port small {
   font-size: 11px;
-  color: color('ash');
+  color: color('muted');
   white-space: nowrap;
 }
 
@@ -434,7 +434,7 @@ $ping-period: 2.8s;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .chip {
@@ -461,7 +461,7 @@ $ping-period: 2.8s;
   border: 1px solid color('line-strong');
   border-radius: var(--radius-s);
   background: color('bg');
-  color: color('bone');
+  color: color('text');
   font: inherit;
   font-size: 16px; // below 16 px iOS zooms the page on focus
 
@@ -479,7 +479,7 @@ $ping-period: 2.8s;
   margin: 0;
   padding: 0;
   font-size: 12px;
-  color: color('ash');
+  color: color('muted');
 
   li {
     display: inline-flex;
@@ -491,14 +491,14 @@ $ping-period: 2.8s;
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: color('ash');
+  background: color('muted');
 
   &.online {
     background: color('good');
   }
   &.unknown {
     background: none;
-    border: 1.5px solid color('ash');
+    border: 1.5px solid color('muted');
   }
 }
 .map-note {
@@ -511,7 +511,7 @@ $ping-period: 2.8s;
 }
 .map-empty {
   margin: 8px 0 0;
-  color: color('ash');
+  color: color('muted');
 }
 .spaced {
   margin-top: 12px;
@@ -523,7 +523,7 @@ $ping-period: 2.8s;
     display: flex;
     align-items: center;
     min-height: $tap;
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
     cursor: pointer;
   }
@@ -542,7 +542,7 @@ $ping-period: 2.8s;
     display: flex;
     align-items: center;
     gap: 6px;
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
   }
   b {
@@ -554,7 +554,7 @@ $ping-period: 2.8s;
     white-space: nowrap;
   }
   small {
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-m);
     font-weight: 500;
   }
@@ -577,10 +577,10 @@ $ping-period: 2.8s;
     stroke: color('line');
   }
   .area.d {
-    fill: rgba(159, 195, 232, 0.12);
+    fill: tint(0.12, 'down');
   }
   .area.u {
-    fill: rgba(217, 163, 199, 0.1);
+    fill: tint(0.1, 'up');
   }
   .line {
     fill: none;
@@ -599,10 +599,10 @@ $ping-period: 2.8s;
     height: 110px;
   }
   .line.latency {
-    stroke: color('bone');
+    stroke: color('text');
   }
   .area.latency {
-    fill: rgba(238, 234, 227, 0.05);
+    fill: tint(0.05);
   }
   &.spark {
     width: 92px;
@@ -617,11 +617,11 @@ $ping-period: 2.8s;
   gap: 12px;
   min-height: 56px;
   padding: 8px 16px;
-  color: color('bone');
+  color: color('text');
   text-decoration: none;
 
   &:active {
-    background: rgba(238, 234, 227, 0.07);
+    background: tint(0.07);
   }
   .name {
     min-width: 0;
@@ -629,7 +629,7 @@ $ping-period: 2.8s;
   }
   .name small {
     display: block;
-    color: color('ash');
+    color: color('muted');
     font-size: 12px;
   }
   .icon-badge {
@@ -638,13 +638,13 @@ $ping-period: 2.8s;
     width: 28px;
     height: 28px;
     border-radius: 9px;
-    background: rgba(238, 234, 227, 0.06);
+    background: tint(0.06);
   }
   .k {
     width: 15px;
     height: 15px;
     fill: none;
-    stroke: color('bone');
+    stroke: color('text');
     stroke-width: 1.8;
   }
   .num {
@@ -699,7 +699,7 @@ $ping-period: 2.8s;
     background: color('good');
   }
   &.ok i.on {
-    background: color('bone');
+    background: color('text');
   }
   &.weak i.on {
     background: color('warn');
@@ -745,13 +745,13 @@ $ping-period: 2.8s;
     width: 38px;
     height: 38px;
     fill: none;
-    stroke: color('bone');
+    stroke: color('text');
     stroke-width: 1.4;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   &.is-away .art {
-    stroke: color('ash');
+    stroke: color('muted');
   }
   &.is-unknown {
     border-style: dashed;
@@ -771,15 +771,15 @@ $ping-period: 2.8s;
   border: 1px solid color('line-strong');
   border-radius: 999px;
   background: none;
-  color: color('bone');
+  color: color('text');
   font: inherit;
   font-weight: 500;
   cursor: pointer;
 
   &[aria-pressed='true'] {
-    background: color('bone');
-    border-color: color('bone');
-    color: color('ink');
+    background: color('text');
+    border-color: color('text');
+    color: color('on-action');
   }
   &:disabled {
     opacity: 0.4;

@@ -1,16 +1,16 @@
-import type { Port, Snapshot } from '../../contracts.js';
-import type { Feedback } from '../../contracts.js';
+import type { Port, Snapshot } from '../../contracts/network.js';
+import type { Feedback } from '../../contracts/network.js';
 import { type Child, h } from '../../core/dom.js';
+import { feedbackFor, speed, time } from '../../core/presentation.js';
 import { t } from '../../i18n/index.js';
-import { feedbackFor, speed, time } from '../../presentation.js';
 import { confirm } from '../../ui/confirm.js';
 import { list, type ListRow } from '../../ui/list.js';
 import { reading, readingGrid } from '../../ui/reading.js';
 import { card, section } from '../../ui/section.js';
 import { createSwitch } from '../../ui/switch.js';
-import { bandName, signalText } from '../../wifi.js';
 import type { LiveControls } from '../settings/livePage.js';
 import { methodNote, type NetworkMemory, type NetworkState, sendNetworkAction, switchOutcome, trafficCurrent } from './model.js';
+import { bandName, signalText } from './wifi.js';
 
 const OUTCOMES = {
   applied: ['good', t('Done. The router confirmed the change.')],
@@ -28,6 +28,7 @@ const OUTCOMES = {
 } satisfies Record<string, Feedback>;
 
 export interface PortsProps {
+  hasHomeRadio: boolean; // signal map, home timeline and radio radar
   snapshot: Snapshot;
   state: NetworkState;
   memory: NetworkMemory;
@@ -196,7 +197,7 @@ function wifiSignals(snapshot: Snapshot): Array<ListRow> {
   return signals;
 }
 
-function wifiSection(snapshot: Snapshot, state: NetworkState): HTMLElement {
+function wifiSection(snapshot: Snapshot, state: NetworkState, hasHomeRadio: boolean): HTMLElement {
   const isCurrent = trafficCurrent(state),
     meta = isCurrent ? t('Router, {0}', time(snapshot.routerTelemetry.observedAt)) : t('No current reading');
   if (!isCurrent) return section({ title: 'Wi-Fi', meta }, [h('p', { className: 'note', text: t('No current Wi-Fi reading. Unlock the router session to see readings.') })]);
@@ -206,6 +207,16 @@ function wifiSection(snapshot: Snapshot, state: NetworkState): HTMLElement {
   if (networks.length) children.push(list(networks));
   children.push(signals.length ? h('div', { className: 'spaced' }, [list(signals)]) : h('p', { className: 'note', text: t('The router does not report any active Wi-Fi devices.') }));
   children.push(h('p', { className: 'note', text: t('Band and signal strength reported by the router at the access point. Weak: below −70 dBm.') }));
+  if (hasHomeRadio)
+    children.push(
+      h('div', { className: 'spaced' }, [
+        list([
+          { kind: 'navigation', title: t('Signal map'), detail: t('Walk your home and see where Wi-Fi is strong or weak'), href: '/network/signal-map' },
+          { kind: 'navigation', title: t('Home timeline'), detail: t('Who was connected, busy or quiet in the last 24 hours'), href: '/network/home-day' },
+          { kind: 'navigation', title: t('Radio radar'), detail: t('Nearby Wi-Fi networks, crowded channels and Bluetooth'), href: '/network/radar' },
+        ]),
+      ])
+    );
   return section({ title: 'Wi-Fi', meta }, children);
 }
 
@@ -230,6 +241,6 @@ export function portsView(props: PortsProps): Array<Child> {
         )
       ),
     ]),
-    wifiSection(snapshot, state),
+    wifiSection(snapshot, state, props.hasHomeRadio),
   ];
 }

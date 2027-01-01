@@ -1,6 +1,6 @@
-import { postAction } from '../../api.js';
 import type { HomeView } from '../../contracts/home.js';
 import { type CleanupItem, type CleanupState, STORAGE_REPORTS, type StorageReport } from '../../contracts/macStorage.js';
+import { postAction } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { ago, bytes } from '../../core/format.js';
 import { t } from '../../i18n/index.js';

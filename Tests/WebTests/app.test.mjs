@@ -129,6 +129,8 @@ for (const browserType of [chromium, webkit]) {
     await app.page.goto('https://leon.test/');
     await app.page.getByText('Everything is running').waitFor();
     assert.equal(await app.page.locator('.large-title').textContent(), 'Home');
+    const headline = app.page.locator('.status-line');
+    assert.ok(parseFloat(await headline.evaluate(element => globalThis.getComputedStyle(element).fontSize)) >= 27, 'the status sentence is the large moment of Home');
     const internet = app.page.locator('.reading', { hasText: 'Internet' }).first();
     assert.match(await internet.textContent(), /12 ms/);
     const routerDns = app.page.locator('.reading', { hasText: 'Router DNS' });
@@ -354,3 +356,43 @@ function contrast(foreground, background) {
     second = luminance(background);
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
+
+for (const browserType of [chromium, webkit]) {
+  test(`${browserType.name()} Home offers this node's shortcuts and fits phones, tablets and computers in both themes`, async () => {
+    const app = await start(browserType);
+    try {
+      for (const colorScheme of ['light', 'dark']) {
+        await app.page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        for (const width of [320, 390, 820, 1440]) {
+          await app.page.setViewportSize({ width, height: 844 });
+          await app.page.goto('https://leon.test/');
+          await app.page.getByText('Everything is running').waitFor();
+          const shortcuts = app.page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link');
+          assert.deepEqual(await shortcuts.allTextContents(), ['Movies', 'Files'], 'plugs and speakers appear only where they exist');
+          assert.equal(await app.page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), 0, `${width}px`);
+          const sections = await app.page.getByRole('navigation', { name: 'Sections' }).boundingBox();
+          assert.equal(sections.x === 0 && sections.width < 300, width === 1440, 'the sections are a rail only when there is room');
+        }
+        const [ground, text] = await app.page.evaluate(() => [globalThis.getComputedStyle(globalThis.document.body).backgroundColor, globalThis.getComputedStyle(globalThis.document.body).color]);
+        assert.deepEqual([ground, text], colorScheme === 'light' ? ['rgb(248, 247, 245)', 'rgb(23, 22, 20)'] : ['rgb(14, 14, 14)', 'rgb(238, 234, 227)']);
+      }
+      assert.deepEqual(app.errors, []);
+    } finally {
+      await app.close();
+    }
+  });
+}
+
+test('a node without the nightly backup does not offer or warn about it', async () => {
+  const app = await start(chromium);
+  try {
+    await app.page.goto('https://leon.test/');
+    await app.page.getByText('Everything is running').waitFor();
+    assert.equal(await app.page.getByText('Backups and source').count(), 0);
+    await app.page.goto('https://leon.test/settings');
+    await app.page.getByRole('link', { name: /Phone alerts/ }).waitFor();
+    assert.equal(await app.page.getByRole('link', { name: /Backups/ }).count(), 0);
+  } finally {
+    await app.close();
+  }
+});

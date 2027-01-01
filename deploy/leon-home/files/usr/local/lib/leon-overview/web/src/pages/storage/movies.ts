@@ -1,5 +1,5 @@
-import { readGetJson } from '../../api.js';
 import { type Movie, type MoviesView, parseMovies } from '../../contracts/storage.js';
+import { readGetJson } from '../../core/api.js';
 import { append, type Child, h } from '../../core/dom.js';
 import { ago, bytes } from '../../core/format.js';
 import type { PageView, RouteContext } from '../../core/router.js';

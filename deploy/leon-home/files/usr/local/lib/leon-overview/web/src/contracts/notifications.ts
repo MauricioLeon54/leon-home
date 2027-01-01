@@ -1,4 +1,4 @@
-import { nullable, record, string } from '../decode.js';
+import { nullable, record, string } from '../core/decode.js';
 
 /**
  * GET /api/v1/notifications — the owner's ntfy phone subscription from the administrator-written

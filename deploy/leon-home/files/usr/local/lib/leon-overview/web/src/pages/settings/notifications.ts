@@ -1,5 +1,5 @@
-import { readNotificationsPassword } from '../../api.js';
 import { parseNotifications } from '../../contracts/notifications.js';
+import { readNotificationsPassword } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';

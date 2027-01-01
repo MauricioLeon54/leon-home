@@ -1,5 +1,5 @@
-import { postHardware } from '../../api.js';
 import { type HardwareActions, type HardwareStatus, type HardwareView, parseHardware } from '../../contracts/hardware.js';
+import { postHardware } from '../../core/api.js';
 import { type Child, h } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';

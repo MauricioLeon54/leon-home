@@ -3,7 +3,7 @@
 from pathlib import Path
 
 DIRECTORY = Path(__file__).with_name('web') / 'dist'
-MAX_BYTES = 262_144
+MAX_BYTES = 524_288
 ASSETS = {
     '/network-map/assets/' + name: (
         name,

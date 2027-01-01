@@ -33,12 +33,12 @@ header {
     height: 18px;
   }
   .sub {
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-l);
   }
   .updated {
     margin-left: auto;
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
     white-space: nowrap;
   }
@@ -80,7 +80,7 @@ header {
   flex-wrap: wrap;
   gap: 4px 16px;
   margin-top: 12px;
-  color: color('ash');
+  color: color('muted');
 }
 
 .head-link {
@@ -117,7 +117,7 @@ header {
   gap: 14px;
   align-items: center;
   font-size: 12px;
-  color: color('ash');
+  color: color('muted');
   margin-bottom: 8px;
 
   span {
@@ -136,7 +136,7 @@ header {
   display: inline-block;
 
   &.total {
-    background: rgba(238, 234, 227, 0.3);
+    background: tint(0.3);
   }
   &.blocked {
     background: color('warn');
@@ -148,7 +148,7 @@ header {
   display: block;
 
   .total {
-    fill: rgba(238, 234, 227, 0.2);
+    fill: tint(0.2);
   }
   .blocked {
     fill: color('warn');
@@ -157,7 +157,7 @@ header {
 .axis {
   display: flex;
   justify-content: space-between;
-  color: color('ash');
+  color: color('muted');
   font-size: 11px;
   margin-top: 4px;
 }
@@ -179,7 +179,7 @@ header {
 h3 {
   font-size: var(--text-s);
   font-weight: 600;
-  color: color('ash');
+  color: color('muted');
   margin: 16px 0 4px;
 }
 
@@ -191,7 +191,7 @@ h3 {
 
   polyline {
     fill: none;
-    stroke: color('bone');
+    stroke: color('text');
     stroke-width: 1.6;
     vector-effect: non-scaling-stroke;
   }
@@ -218,7 +218,7 @@ h3 {
     width: 3px;
     height: 12px;
     border-radius: 1px;
-    background: rgba(238, 234, 227, 0.1);
+    background: tint(0.1);
 
     &.on {
       background: color('good');
@@ -244,12 +244,12 @@ h3 {
     }
   }
   span {
-    color: color('ash');
+    color: color('muted');
     font-size: 20px;
   }
 }
 footer {
-  color: color('ash');
+  color: color('muted');
   font-size: 12px;
   margin-top: 28px;
 }
@@ -268,7 +268,7 @@ footer {
     border-inline-start: 1px solid color('line-strong');
   }
   dt {
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
   }
   dd {
@@ -297,8 +297,8 @@ footer {
 
   &.primary,
   &[aria-current='true'] {
-    background: color('bone');
-    color: color('ink');
+    background: color('text');
+    color: color('on-action');
   }
 }
 .automation-filters {
@@ -320,7 +320,7 @@ footer {
   margin-top: 16px;
 
   label {
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
   }
   input,
@@ -351,10 +351,10 @@ form[role='search'] input {
   flex-wrap: wrap;
   gap: 6px;
   padding: 12px 0;
-  color: color('ash');
+  color: color('muted');
 
   a {
-    color: color('bone');
+    color: color('text');
     text-decoration: none;
     overflow-wrap: anywhere;
   }
@@ -405,7 +405,7 @@ form[role='search'] input {
 }
 .drive-kind {
   margin: 0;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .drive-space {
@@ -418,7 +418,7 @@ form[role='search'] input {
     font-size: var(--text-l);
   }
   small {
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
   }
 }
@@ -436,15 +436,15 @@ form[role='search'] input {
     align-items: center;
     min-height: $tap;
     padding: 0 16px;
-    color: color('bone');
+    color: color('text');
     text-decoration: none;
     border: 1px solid color('line-strong');
     border-radius: 999px;
   }
   a.primary {
-    color: color('ink');
-    background: color('bone');
-    border-color: color('bone');
+    color: color('on-action');
+    background: color('text');
+    border-color: color('text');
   }
 }
 #connect code {

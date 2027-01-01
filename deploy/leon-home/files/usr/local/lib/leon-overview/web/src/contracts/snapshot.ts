@@ -1,5 +1,5 @@
-import type { Band, Device, InternetHealth, Port, RatePoint, RouterTelemetry, Schedule, Snapshot, TimedRatePoint, Traffic, Wifi, WifiNetwork } from './contracts.js';
-import { address, choice, finite, integer, list, optionalBoolean, optionalList, record, string, timestamp } from './decode.js';
+import { address, choice, finite, integer, list, optionalBoolean, optionalList, record, string, timestamp } from '../core/decode.js';
+import type { Band, Device, InternetHealth, Port, RatePoint, RouterTelemetry, Schedule, Snapshot, TimedRatePoint, Traffic, Wifi, WifiNetwork } from './network.js';
 
 function ratePoint(value: unknown): RatePoint {
   const pair = list(value, 2);

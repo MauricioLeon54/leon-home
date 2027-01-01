@@ -7,6 +7,10 @@ import { createBanner } from '../../ui/banner.js';
 import { emptyState } from '../../ui/empty.js';
 import { skeleton } from '../../ui/skeleton.js';
 
+function isTextField(element: Element | null): boolean {
+  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+}
+
 export interface LiveControls {
   /** Wrap an action: the page keeps its controls (and any pending switch) untouched until it finishes, then refreshes. */
   run<R>(work: () => Promise<R>): Promise<R>;
@@ -38,7 +42,7 @@ export function livePage<T>({ path, parse, intervalMs, observedAt, build, reuseR
     if (view === null || busy > 0) return;
     const active = document.activeElement;
     // Never rebuild under a field being edited; the next poll or action repaints.
-    if (active instanceof HTMLInputElement && content.contains(active)) return;
+    if (isTextField(active) && content.contains(active)) return;
     const focusKey = active instanceof HTMLElement && content.contains(active) ? active.dataset.focusKey : undefined;
     const children = build(view, { isStale, hasFailed, observedAt: observedAt(view) }, controls);
     if (incremental && (reuseReadOnlyDOM?.() ?? false)) patchChildren(content, children);

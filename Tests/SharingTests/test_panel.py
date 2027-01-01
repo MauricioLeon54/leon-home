@@ -91,7 +91,20 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual(json.load(response)['lang'], 'en')
             with self.request('/leon/v1/session', 'owner@example.test') as response:
                 features = json.load(response)['features']
-                self.assertEqual(features, {'automation': False, 'storage': True, 'updates': True})
+                # The speaker and plug services are not installed in this test environment.
+                self.assertEqual(
+                    features,
+                    {
+                        'automation': False,
+                        'storage': True,
+                        'updates': True,
+                        'speakers': False,
+                        'plugs': False,
+                        'routines': False,
+                        'backups': False,
+                        'homeRadio': family.overview.signal_map is not None,
+                    },
+                )
 
     def test_removed_automation_form_returns_not_found(self):
         with patch.object(family.overview, 'OWNERS', {'owner@example.test'}):

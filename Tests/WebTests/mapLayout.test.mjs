@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { artKind } from '../../.build/web-modules/deviceArt.js';
-import { groupOf } from '../../.build/web-modules/mapLayout.js';
+import { artKind } from '../../.build/web-modules/pages/network/deviceArt.js';
+import { groupOf } from '../../.build/web-modules/pages/network/mapLayout.js';
 import { matches } from '../../.build/web-modules/pages/network/mapView.js';
 
 function device({ connection = 'wifi', band = '5GHz', name = 'Device', address = '192.168.1.9' } = {}) {

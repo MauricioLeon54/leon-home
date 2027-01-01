@@ -5,8 +5,8 @@
   flex: none;
   padding: 4px 8px;
   border-radius: 999px;
-  background: rgba(238, 234, 227, 0.1);
-  color: color('ash');
+  background: tint(0.1);
+  color: color('muted');
   font-size: 11px;
   font-style: normal;
   font-weight: 600;
@@ -14,6 +14,6 @@
 
   &.is-new {
     background: color('warn');
-    color: color('ink');
+    color: color('on-action');
   }
 }

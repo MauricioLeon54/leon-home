@@ -1,10 +1,10 @@
-import { postAction } from './api.js';
+import { postAction } from './core/api.js';
+import { choice, record, string } from './core/decode.js';
 import { getView } from './core/http.js';
+import { bindDialog, closeDialog, openDialog, swapText } from './core/motion.js';
 import { poll } from './core/poll.js';
-import { choice, record, string } from './decode.js';
+import { $ } from './core/presentation.js';
 import { serverText, t } from './i18n/index.js';
-import { bindDialog, closeDialog, openDialog, swapText } from './motion.js';
-import { $ } from './presentation.js';
 
 type Phase = 'current' | 'checking' | 'ready' | 'installing' | 'error';
 interface State {

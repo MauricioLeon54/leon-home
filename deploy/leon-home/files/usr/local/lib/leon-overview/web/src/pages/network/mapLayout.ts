@@ -1,5 +1,5 @@
-import type { Device } from './contracts.js';
-import { t } from './i18n/index.js';
+import type { Device } from '../../contracts/network.js';
+import { t } from '../../i18n/index.js';
 
 /** Branches follow the connection type the router reports; nothing is inferred from names. */
 export type Group = 'wired' | 'fast' | 'slow' | 'wireless' | 'unknown';

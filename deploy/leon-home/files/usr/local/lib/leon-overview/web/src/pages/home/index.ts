@@ -1,17 +1,17 @@
-import { type HomeView, parseHome } from '../contracts/home.js';
-import { h } from '../core/dom.js';
-import { getView, HttpError } from '../core/http.js';
-import { poll, STALE_AFTER_MS } from '../core/poll.js';
-import type { PageView, RouteContext } from '../core/router.js';
-import { t } from '../i18n/index.js';
-import { createBanner } from '../ui/banner.js';
-import { emptyState } from '../ui/empty.js';
-import { skeleton } from '../ui/skeleton.js';
-import type { SwitchOutcome } from '../ui/switch.js';
-import { type HomeContext } from './home/context.js';
-import { pauseDns, setDnsBlocking } from './home/dnsActions.js';
-import { homeSections } from './home/layout.js';
-import { approveCleanup } from './home/storage.js';
+import { type HomeView, parseHome } from '../../contracts/home.js';
+import { h } from '../../core/dom.js';
+import { getView, HttpError } from '../../core/http.js';
+import { poll, STALE_AFTER_MS } from '../../core/poll.js';
+import type { PageView, RouteContext } from '../../core/router.js';
+import { t } from '../../i18n/index.js';
+import { createBanner } from '../../ui/banner.js';
+import { emptyState } from '../../ui/empty.js';
+import { skeleton } from '../../ui/skeleton.js';
+import type { SwitchOutcome } from '../../ui/switch.js';
+import { type HomeContext } from './context.js';
+import { pauseDns, setDnsBlocking } from './dnsActions.js';
+import { homeSections } from './layout.js';
+import { approveCleanup } from './storage.js';
 
 const REFRESH_MS = 30_000;
 
@@ -40,34 +40,39 @@ export function renderHome(context: RouteContext): PageView {
     if (!state.view) return;
     const homeContext: HomeContext = { isStale: state.isStale, observedAt: state.view.observedAt };
     paint(
-      homeSections(state.view, homeContext, {
-        pihole: {
-          isBusy: state.isPiHoleBusy,
-          onPause: seconds => void runDnsAction(() => pauseDns(seconds, context.session.actionToken)),
-          setBlocking: enabled => runDnsAction(() => setDnsBlocking(enabled, context.session.actionToken)),
-        },
-        storage: {
-          isBusy: state.isStorageBusy,
-          onConfirm(planId, totalBytes) {
-            if (state.isStorageBusy) return;
-            state.isStorageBusy = true;
-            build();
-            void approveCleanup(planId, totalBytes, context.session.actionToken)
-              .then(() => poller.refreshAfterPending())
-              .finally(() => {
-                state.isStorageBusy = false;
-                build();
-              });
+      homeSections(
+        state.view,
+        homeContext,
+        {
+          pihole: {
+            isBusy: state.isPiHoleBusy,
+            onPause: seconds => void runDnsAction(() => pauseDns(seconds, context.session.actionToken)),
+            setBlocking: enabled => runDnsAction(() => setDnsBlocking(enabled, context.session.actionToken)),
+          },
+          storage: {
+            isBusy: state.isStorageBusy,
+            onConfirm(planId, totalBytes) {
+              if (state.isStorageBusy) return;
+              state.isStorageBusy = true;
+              build();
+              void approveCleanup(planId, totalBytes, context.session.actionToken)
+                .then(() => poller.refreshAfterPending())
+                .finally(() => {
+                  state.isStorageBusy = false;
+                  build();
+                });
+            },
+          },
+          network: {
+            isExpanded: state.isDevicesExpanded,
+            onToggle() {
+              state.isDevicesExpanded = !state.isDevicesExpanded;
+              build();
+            },
           },
         },
-        network: {
-          isExpanded: state.isDevicesExpanded,
-          onToggle() {
-            state.isDevicesExpanded = !state.isDevicesExpanded;
-            build();
-          },
-        },
-      })
+        context.session.features
+      )
     );
   }
   async function runDnsAction(request: () => Promise<SwitchOutcome>): Promise<SwitchOutcome> {

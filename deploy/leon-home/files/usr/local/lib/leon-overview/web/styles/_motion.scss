@@ -44,7 +44,7 @@
     flex: 1;
     min-width: 0;
     text-align: right;
-    color: color('ash');
+    color: color('muted');
     font-size: var(--text-s);
     @include ellipsis;
 
@@ -55,14 +55,14 @@
   &.quiet .title {
     font-size: var(--text-s);
     font-weight: 500;
-    color: color('ash');
+    color: color('muted');
   }
 }
 .t-acc-chevron {
   display: inline-flex;
   flex: none;
   margin-left: auto;
-  color: color('ash');
+  color: color('muted');
   transform: scaleY(1);
   transform-origin: center;
   transition: transform var(--acc-expand) var(--acc-ease);
@@ -144,7 +144,7 @@ dialog {
   border: 1px solid color('line-strong');
   border-radius: 22px;
   background: color('raised');
-  color: color('bone');
+  color: color('text');
   padding: 22px;
   max-width: 380px;
   width: calc(100% - 32px);
@@ -154,7 +154,7 @@ dialog {
     font-size: 19px;
   }
   p {
-    color: color('ash');
+    color: color('muted');
     margin: 0 0 10px;
   }
   .buttons {

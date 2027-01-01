@@ -1,5 +1,5 @@
-import { readGetJson, ReadStatusError } from '../../api.js';
 import { type FilesView, parseFiles } from '../../contracts/storage.js';
+import { readGetJson, ReadStatusError } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';

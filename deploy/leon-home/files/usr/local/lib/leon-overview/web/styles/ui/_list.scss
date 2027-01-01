@@ -34,18 +34,18 @@
   border: 0;
   border-radius: 0;
   background: none;
-  color: color('bone');
+  color: color('text');
   font: inherit;
   text-align: left;
   text-decoration: none;
   transition: background-color var(--duration-micro) linear;
 
   &:is(a, button):active:not(:disabled) {
-    background: rgba(238, 234, 227, 0.07);
+    background: tint(0.07);
   }
   @include hover {
     &:is(a, button):hover:not(:disabled) {
-      background: rgba(238, 234, 227, 0.04);
+      background: tint(0.04);
     }
   }
   &:is(button):disabled {
@@ -64,13 +64,13 @@
   overflow-wrap: anywhere;
 }
 .row-detail {
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
   overflow-wrap: anywhere;
 }
 .row-value {
   max-width: 55%;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-m);
   text-align: right;
   overflow-wrap: anywhere;
@@ -78,13 +78,13 @@
 .row-icon {
   width: 22px;
   height: 22px;
-  color: color('ash');
+  color: color('muted');
 }
 .row-chevron {
   width: 16px;
   height: 16px;
   margin-right: -4px;
-  color: color('ash');
+  color: color('muted');
   opacity: 0.7;
 }
 .strip {
@@ -96,7 +96,7 @@
     width: 3px;
     height: 12px;
     border-radius: 1px;
-    background: rgba(238, 234, 227, 0.1);
+    background: tint(0.1);
 
     &.on {
       background: color('good');

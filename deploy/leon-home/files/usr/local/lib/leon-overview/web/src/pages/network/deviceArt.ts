@@ -1,5 +1,5 @@
-import type { Device } from './contracts.js';
-import { hasKey, svgNS } from './presentation.js';
+import type { Device } from '../../contracts/network.js';
+import { hasKey, svgNS } from '../../core/presentation.js';
 
 // Line drawings on a 32 px grid with one stroke weight. The drawing follows the kind the owner or
 // inventory declared (same vocabulary as the Mac app); names are never used to guess a device type.

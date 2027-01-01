@@ -1,10 +1,10 @@
-import { postNetwork } from '../../api.js';
-import type { Day, Device, Feedback, Schedule, Snapshot } from '../../contracts.js';
+import type { Day, Device, Feedback, Schedule, Snapshot } from '../../contracts/network.js';
+import { parseSchedule } from '../../contracts/snapshot.js';
+import { postNetwork } from '../../core/api.js';
 import { type Child, h } from '../../core/dom.js';
 import { isNonzeroNumber } from '../../core/format.js';
+import { feedbackFor } from '../../core/presentation.js';
 import { language, serverText, t } from '../../i18n/index.js';
-import { feedbackFor } from '../../presentation.js';
-import { parseSchedule } from '../../snapshot.js';
 import { button } from '../../ui/button.js';
 import { confirm } from '../../ui/confirm.js';
 import { list, type ListRow } from '../../ui/list.js';
@@ -52,7 +52,7 @@ const SCHEDULE_OUTCOMES = {
   network: ['warn', t('LEÓN Home could not be reached.')],
 } satisfies Record<string, Feedback>;
 
-const DAY_LABELS = language === 'es' ? (['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const) : (['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const),
+export const DAY_LABELS = language === 'es' ? (['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const) : (['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const),
   DAY_NAMES = [t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday'), t('Sunday')] as const;
 
 /** Edits and outcomes that outlive repaints of the device page. */
@@ -84,11 +84,10 @@ function feedbackNote(feedback: Feedback | null): HTMLElement | null {
 }
 const isDay = (value: number): value is Day => value >= 0 && value <= 6;
 
-function scheduleText(schedule: Schedule): string {
-  const days = schedule.days,
-    label = days.length === 7 ? t('Every day') : days.join() === '0,1,2,3,4' ? t('Mon–Fri') : days.join() === '5,6' ? t('Weekend') : days.map(day => DAY_LABELS[day]).join(' ');
-  return `${label} · ${schedule.start} → ${schedule.end}${schedule.end < schedule.start ? t(' (next day)') : ''}`;
+export function daysText(days: ReadonlyArray<Day>): string {
+  return days.length === 7 ? t('Every day') : days.join() === '0,1,2,3,4' ? t('Mon–Fri') : days.join() === '5,6' ? t('Weekend') : days.map(day => DAY_LABELS[day]).join(' ');
 }
+const scheduleText = (schedule: Schedule): string => `${daysText(schedule.days)} · ${schedule.start} → ${schedule.end}${schedule.end < schedule.start ? t(' (next day)') : ''}`;
 
 export function renameForm({ device, memory, token, controls, isReadOnly }: DeviceControlProps): HTMLElement | null {
   if (!device.canRename) return null;

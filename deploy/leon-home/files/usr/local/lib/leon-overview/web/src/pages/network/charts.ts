@@ -1,5 +1,5 @@
-import type { RatePoint } from './contracts.js';
-import { svgNS } from './presentation.js';
+import type { RatePoint } from '../../contracts/network.js';
+import { svgNS } from '../../core/presentation.js';
 export function splitSeries(points: ReadonlyArray<RatePoint>, index: 0 | 1, dimensions: { width: number; height: number; max: number }): Array<Array<readonly [number, number]>> {
   const { width, height, max } = dimensions;
   // Null readings split the line: a gap is shown instead of an invented zero.

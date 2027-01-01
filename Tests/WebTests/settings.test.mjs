@@ -13,7 +13,7 @@ const session = {
   actionToken: 'token-fixture',
   version: '0.3.8',
   availableVersion: null,
-  features: { automation: false, storage: true, updates: false },
+  features: { automation: false, storage: true, updates: false, backups: true },
 };
 const quiet = { underVoltage: false, frequencyCapped: false, throttled: false, softTemperatureLimit: false };
 

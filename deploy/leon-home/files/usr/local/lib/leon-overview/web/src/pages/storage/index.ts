@@ -1,5 +1,5 @@
-import { postAction } from '../../api.js';
 import { parseStorage, type StorageView } from '../../contracts/storage.js';
+import { postAction } from '../../core/api.js';
 import { type Child, h } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';
@@ -59,7 +59,7 @@ function ejectNotice(state: EjectState): HTMLElement | null {
       return null;
     case 'ejected':
       return h('div', { className: 'eject-notice', attrs: { role: 'status' } }, [
-        h('p', { className: 'status-line' }, [statusDot('good'), t('Safe to unplug')]),
+        h('p', { className: 'ready-line' }, [statusDot('good'), t('Safe to unplug')]),
         h('p', { className: 'note', text: state.message }),
       ]);
     case 'busy':

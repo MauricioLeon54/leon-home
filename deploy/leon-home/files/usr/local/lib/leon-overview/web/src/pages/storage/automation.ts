@@ -1,5 +1,5 @@
-import { postAction } from '../../api.js';
 import { type AutomationView, EDITOR_URL, parseAutomation } from '../../contracts/storage.js';
+import { postAction } from '../../core/api.js';
 import { type Child, h } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';
@@ -145,7 +145,7 @@ export function renderAutomation(context: RouteContext): PageView {
       return [
         section({}, [
           card([
-            h('p', { className: 'status-line' }, headline),
+            h('p', { className: 'ready-line' }, headline),
             readingGrid([
               reading({ label: t('Workflows shown'), value: view.workflows === null ? null : String(workflows.length), state: { kind: 'current' } }),
               reading({ label: t('Recent runs'), value: view.executions === null ? null : String(executions.length), state: { kind: 'current' } }),

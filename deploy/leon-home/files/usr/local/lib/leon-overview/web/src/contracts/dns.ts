@@ -1,4 +1,4 @@
-import { address, boolean, items, nullable, number, oneOf, record, string } from '../decode.js';
+import { address, boolean, items, nullable, number, oneOf, record, string } from '../core/decode.js';
 import { type HomeView, parseHome } from './home.js';
 
 /**

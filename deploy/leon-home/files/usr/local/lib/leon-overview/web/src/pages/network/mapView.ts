@@ -1,9 +1,9 @@
-import type { Device, Snapshot } from '../../contracts.js';
+import type { Device, Snapshot } from '../../contracts/network.js';
 import { type Child, h } from '../../core/dom.js';
-import { artKind, drawing } from '../../deviceArt.js';
+import { date, icon, mbps } from '../../core/presentation.js';
 import { t } from '../../i18n/index.js';
-import { type Group, GROUP_NAMES, groupOf, GROUPS } from '../../mapLayout.js';
-import { date, icon, mbps } from '../../presentation.js';
+import { artKind, drawing } from './deviceArt.js';
+import { type Group, GROUP_NAMES, groupOf, GROUPS } from './mapLayout.js';
 import { devicePath, methodNote, type NetworkMemory, type NetworkState, type Presence, presenceOf, scanCurrent, trafficCurrent } from './model.js';
 
 const STATUS = { online: t('Online'), away: t('Not seen'), unknown: t('Unknown') } satisfies Record<Presence, string>;

@@ -6,7 +6,7 @@
   margin-top: 12px;
 }
 .drive-kind {
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .drive-name {
@@ -18,7 +18,7 @@
   height: 8px;
   margin-top: 16px;
   border-radius: 999px;
-  background: rgba(238, 234, 227, 0.1);
+  background: tint(0.1);
   overflow: hidden;
 }
 .meter-fill {
@@ -38,12 +38,12 @@
 }
 .drive-space {
   margin-top: 10px;
-  color: color('ash');
+  color: color('muted');
   @include numeric;
 
   b {
     margin-right: 4px;
-    color: color('bone');
+    color: color('text');
     font-size: var(--text-xl);
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -51,7 +51,7 @@
 }
 .drive-facts {
   margin-top: 4px;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .drive-actions {
@@ -60,7 +60,7 @@
 .eject-notice {
   margin-top: 14px;
 
-  .status-line {
+  .ready-line {
     margin-bottom: 4px;
   }
   .note,
@@ -97,7 +97,7 @@ a.link-button {
   padding: 0 8px;
   border: 0;
   background: none;
-  color: color('bone');
+  color: color('text');
   font: inherit;
   font-size: var(--text-s);
   font-weight: 500;
@@ -117,7 +117,7 @@ a.link-button {
     margin-top: 10px;
   }
   li::marker {
-    color: color('ash');
+    color: color('muted');
     font-weight: 600;
   }
 }
@@ -143,24 +143,24 @@ a.link-button {
   border: 1px solid color('line-strong');
   border-radius: var(--radius-s);
   background: color('bg');
-  color: color('bone');
+  color: color('text');
   font: inherit;
   font-size: 16px; // below 16 px iOS zooms the page on focus
 
   &::placeholder {
-    color: color('ash');
+    color: color('muted');
   }
 }
 .field-label {
   display: block;
   margin: 14px 0 6px;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .settings-form .buttons {
   margin-top: 16px;
 }
-.status-line {
+.ready-line {
   display: flex;
   align-items: center;
   gap: 10px;

@@ -1,15 +1,16 @@
-import { drawChart } from '../../charts.js';
-import type { Device, InternetHealth, Snapshot, Traffic } from '../../contracts.js';
+import type { Device, InternetHealth, Snapshot, Traffic } from '../../contracts/network.js';
 import { type Child, h } from '../../core/dom.js';
+import { date, icon, mbps, speed, svgNS, time } from '../../core/presentation.js';
 import { t } from '../../i18n/index.js';
-import { date, icon, mbps, speed, svgNS, time } from '../../presentation.js';
+import { list } from '../../ui/list.js';
 import { reading, readingGrid } from '../../ui/reading.js';
 import { card, section } from '../../ui/section.js';
+import { drawChart } from './charts.js';
 import { devicePath, methodNote, type NetworkMemory, type NetworkState, trafficCurrent } from './model.js';
 
-const CAUSES = { provider: t('Provider or modem'), home: t('Home network') };
+export const CAUSES = { provider: t('Provider or modem'), home: t('Home network') };
 
-function minutes(seconds: number): string {
+export function minutes(seconds: number): string {
   const total = Math.max(1, Math.round(seconds / 60));
   return total >= 60 ? t('{0} h {1} min', Math.floor(total / 60), total % 60) : t('{0} min', total);
 }
@@ -186,6 +187,7 @@ function internetSection(snapshot: Snapshot, memory: NetworkMemory): HTMLElement
     ]),
     h('h3', { className: 'subhead', text: t('Outages') }),
     outageRows(health),
+    list([{ kind: 'navigation', title: t('Monthly report'), detail: t('Outages and speed by month, ready to share with your provider'), href: '/network/internet-report' }]),
     methodNote(
       memory,
       'outages',

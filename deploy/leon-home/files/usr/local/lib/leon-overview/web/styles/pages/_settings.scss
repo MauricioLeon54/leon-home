@@ -8,7 +8,7 @@
 .control-label {
   margin-bottom: 8px;
   font-size: var(--text-s);
-  color: color('ash');
+  color: color('muted');
 }
 .time-fields {
   display: grid;
@@ -18,7 +18,7 @@
 .time-field {
   display: grid;
   gap: 6px;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }
 .time-input {
@@ -28,7 +28,7 @@
   border: 1px solid color('line-strong');
   border-radius: var(--radius-s);
   background: color('bg');
-  color: color('bone');
+  color: color('text');
   font: inherit;
   font-size: 16px; // below 16 px iOS zooms the page on focus
 
@@ -44,5 +44,18 @@
 }
 .group > .list + .card,
 .group > .card + .list {
+  margin-top: 12px;
+}
+
+// Speakers: the text to say and the record / choose buttons.
+.speaker-text {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.speaker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 12px;
 }

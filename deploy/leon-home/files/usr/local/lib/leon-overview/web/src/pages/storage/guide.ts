@@ -1,5 +1,5 @@
-import { readStoragePassword } from '../../api.js';
 import { parseStorage, type StorageView } from '../../contracts/storage.js';
+import { readStoragePassword } from '../../core/api.js';
 import { type Child, h } from '../../core/dom.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';

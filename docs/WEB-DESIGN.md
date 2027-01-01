@@ -18,23 +18,27 @@ native app's motion scale from `docs/DESIGN.md`.
   Services, the home network, Tailscale beside backups, then the tablet. Pairs sit side by
   side from 560 px. Only long lists (“Show 4 more”) and method notes are collapsed; their open
   state survives refreshes.
-- **Sentence case, no eyebrows.** Section titles are 17 px semibold Bone. Metadata is 13 px
-  Ash and right-aligned in the section head.
+- **Sentence case, no eyebrows.** Section titles are 17 px semibold. Metadata is 13 px
+  muted and right-aligned in the section head.
 - **Rounded numerals.** Readings use `ui-rounded` (SF Pro Rounded on iPhone and Mac) with
   tabular figures; all other text uses the system face. No web fonts are loaded.
 
 ## Colour has one meaning each
 
-| Token           | Value     | Meaning                                                     |
-| --------------- | --------- | ----------------------------------------------------------- |
-| `--bg`          | `#0e0e0e` | Canvas                                                      |
-| `--surface`     | `#161615` | Operable or hardware surface                                |
-| `--raised`      | `#1d1d1b` | Sheet, dialog and map cards                                 |
-| `--bone`        | `#eeeae3` | Primary text, primary action                                |
-| `--ash`         | `#a39e94` | Secondary text, unknown and earlier readings                |
-| `--good`        | `#75b891` | Current reading that is fine, enabled state                 |
-| `--warn`        | `#d4a866` | Needs attention, destructive confirmation                   |
-| `--down`/`--up` | blue/pink | Download and upload direction only — never latency or state |
+| Token           | Dark      | Light     | Meaning                                                     |
+| --------------- | --------- | --------- | ----------------------------------------------------------- |
+| `--bg`          | `#0e0e0e` | `#f8f7f5` | Canvas                                                      |
+| `--surface`     | `#1a1a18` | `#ffffff` | Operable or hardware surface                                |
+| `--raised`      | `#232321` | `#f0eeea` | Tracks, sheets and dialogs                                  |
+| `--text`        | `#eeeae3` | `#171614` | Primary text, primary action                                |
+| `--muted`       | `#a8a399` | `#66625a` | Secondary text, unknown and earlier readings                |
+| `--good`        | `#75b891` | `#2f7d54` | Current reading that is fine, enabled state                 |
+| `--warn`        | `#d4a866` | `#86600f` | Needs attention, destructive confirmation                   |
+| `--down`/`--up` | blue/pink | blue/pink | Download and upload direction only, never latency or state  |
+| `--fill-…`      |           |           | The same states for areas and bars, where text is too heavy |
+
+The system decides the theme. The rail, the router's mark and the labels on the signal map keep the
+brand's obsidian in both. `tint()` and `veil()` in `_tokens.scss` make washes of a token.
 
 Readings keep three visibly different states:
 
@@ -59,12 +63,12 @@ Readings keep three visibly different states:
 
 Use `color('name')` for colours (an unknown name fails the build), `var(--…)` for the other
 tokens and the mixins for media queries. Never write a hex value outside `_tokens.scss`
-except translucent tints derived from Bone or Obsidian. `scripts/build-web.mjs` compiles each
+except the brand's obsidian ground. `scripts/build-web.mjs` compiles each
 entry with the pinned `sass` package and minifies it with esbuild; the served names
 (`home.css`, `updates.css`, `leon.css`) and the release file list do not change. The
 updates page loads `home.css` first, so `updates.scss` emits only its own layout.
 
-`web/src/motion.ts` sequences the transitions: `openDialog`/`closeDialog`/`bindDialog`,
+`web/src/core/motion.ts` sequences the transitions: `openDialog`/`closeDialog`/`bindDialog`,
 `swapText` for outcome messages and `bindDisclosures`/`setDisclosure` for collapsed sections.
 Closed disclosure panels are `inert`, so hidden content is not focusable.
 

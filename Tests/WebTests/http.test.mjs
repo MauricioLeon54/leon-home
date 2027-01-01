@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { readGetJson } from '../../.build/web-modules/api.js';
+import { readGetJson } from '../../.build/web-modules/core/api.js';
 
 test('concurrent endpoint readers share transport and keep independent parsers/limits', async context => {
   let calls = 0,

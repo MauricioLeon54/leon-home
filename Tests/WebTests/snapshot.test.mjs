@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { readJson } from '../../.build/web-modules/api.js';
-import { parseSchedule, parseSnapshot } from '../../.build/web-modules/snapshot.js';
+import { parseSchedule, parseSnapshot } from '../../.build/web-modules/contracts/snapshot.js';
+import { readJson } from '../../.build/web-modules/core/api.js';
 
 const NOW = 1_800_000_000;
 function fixture() {

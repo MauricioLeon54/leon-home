@@ -1,6 +1,6 @@
-import type { NetworkActions } from '../../api.js';
-import { postNetwork } from '../../api.js';
-import type { Connection, Device, Snapshot } from '../../contracts.js';
+import type { Connection, Device, Snapshot } from '../../contracts/network.js';
+import type { NetworkActions } from '../../core/api.js';
+import { postNetwork } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { t } from '../../i18n/index.js';
 import type { SwitchOutcome } from '../../ui/switch.js';

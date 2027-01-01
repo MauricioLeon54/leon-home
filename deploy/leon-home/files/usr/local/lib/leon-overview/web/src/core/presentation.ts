@@ -1,5 +1,5 @@
-import type { Connection, Feedback } from './contracts.js';
-import { dateLocale, t } from './i18n/index.js';
+import type { Connection, Feedback } from '../contracts/network.js';
+import { dateLocale, t } from '../i18n/index.js';
 
 type ElementConstructor<T extends Element> = new () => T;
 export function $(selector: string): HTMLElement;

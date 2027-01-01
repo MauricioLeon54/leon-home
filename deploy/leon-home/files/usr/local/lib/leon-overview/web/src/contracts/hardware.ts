@@ -1,4 +1,4 @@
-import { boolean, items, nullable, nullableNumber, number, oneOf, record, string } from '../decode.js';
+import { boolean, items, nullable, nullableNumber, number, oneOf, record, string } from '../core/decode.js';
 
 /**
  * GET /api/v1/hardware — the Raspberry Pi settings view model. Wire contract for overview.py's

@@ -1,7 +1,7 @@
-import type { Feedback, RouterTelemetry } from '../../contracts.js';
+import type { Feedback, RouterTelemetry } from '../../contracts/network.js';
 import { type Child, h } from '../../core/dom.js';
+import { feedbackFor } from '../../core/presentation.js';
 import { t } from '../../i18n/index.js';
-import { feedbackFor } from '../../presentation.js';
 import { button } from '../../ui/button.js';
 import { card } from '../../ui/section.js';
 import { sendNetworkAction } from './model.js';

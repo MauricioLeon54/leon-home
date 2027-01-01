@@ -1,4 +1,4 @@
-import { boolean, items, nullable, nullableNumber, number, oneOf, optionalBoolean, record, string } from '../decode.js';
+import { boolean, items, nullable, nullableNumber, number, oneOf, optionalBoolean, record, string } from '../core/decode.js';
 
 /** The Mac's storage summary and the Pi's endpoint checks on GET /api/v1/home (overview.py). */
 

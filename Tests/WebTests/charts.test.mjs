@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { splitSeries } from '../../.build/web-modules/charts.js';
 import { isNonzeroNumber } from '../../.build/web-modules/core/format.js';
+import { splitSeries } from '../../.build/web-modules/pages/network/charts.js';
 
 test('missing samples split chart lines instead of inventing zero traffic', () => {
   assert.deepEqual(

@@ -2,7 +2,9 @@
 @use '../mixins' as *;
 
 .empty {
-  padding: 32px 16px;
+  padding: 18px 16px;
+  border: 1px solid color('line');
+  border-radius: var(--radius-m);
   text-align: center;
 }
 .empty-title {
@@ -10,6 +12,6 @@
 }
 .empty-detail {
   margin-top: 4px;
-  color: color('ash');
+  color: color('muted');
   font-size: var(--text-s);
 }

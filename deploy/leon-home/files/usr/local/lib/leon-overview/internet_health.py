@@ -6,9 +6,12 @@ reachable means the provider or modem ("provider"), router unreachable means the
 ("home"). A sampling gap (overview restart) is unknown time, never an outage.
 """
 
+import datetime
 import json
 import math
 import os
+import re
+import time
 
 KEEP_SECONDS = 86400
 MAX_SAMPLES = 3000  # 24 h at 30 s, plus slack
@@ -304,3 +307,154 @@ def save(path, rows):
     with open(temporary, 'w', encoding='utf-8') as handle:
         json.dump(rows, handle)
     os.replace(temporary, path)
+
+
+# Monthly report: a small daily archive outlives the 24 h of samples. One record per local day and
+# every finished outage, kept for ARCHIVE_DAYS. Written only when it changes.
+ARCHIVE_DAYS = 400
+ARCHIVE_OUTAGES = 2000
+MONTH = re.compile(r'\d{4}-(0[1-9]|1[0-2])')
+
+
+def local_day(epoch):
+    return datetime.date.fromtimestamp(epoch).isoformat()
+
+
+def day_records(rows, speed_tests):
+    """{'YYYY-MM-DD': record} for each local day the samples cover. Downtime counts only outages
+    (two or more failed probes), clipped to the day; monitored time excludes sampling gaps."""
+    days = {}
+    for previous, row in zip(rows, rows[1:]):
+        step = row[0] - previous[0]
+        if 0 < step <= GAP_SECONDS:
+            record = days.setdefault(local_day(previous[0]), {'monitored': 0, 'latencies': []})
+            record['monitored'] += step
+    for row in rows:
+        if row[3] is not None and local_day(row[0]) in days:
+            days[local_day(row[0])]['latencies'].append(row[3])
+    result = {}
+    for day, record in days.items():
+        start = time.mktime(datetime.date.fromisoformat(day).timetuple())
+        end = start + 86400
+        down = {'provider': 0, 'home': 0}
+        for outage in outages(rows):
+            finish = outage['end'] or outage['start'] + outage['seconds']
+            overlap = min(finish, end) - max(outage['start'], start)
+            if overlap > 0:
+                down[outage['cause']] += round(overlap)
+        latencies = sorted(record['latencies'])
+        tests = [test for test in speed_tests if local_day(test['at']) == day]
+        result[day] = {
+            'monitoredSeconds': round(record['monitored']),
+            'downSeconds': down,
+            'medianMs': latencies[len(latencies) // 2] if latencies else None,
+            'speed': {'downMbps': tests[-1]['downMbps'], 'upMbps': tests[-1]['upMbps']}
+            if tests
+            else None,
+        }
+    return result
+
+
+def update_archive(path, rows, closed_outages, speed_tests):
+    """Merge today's knowledge into the archive. A day keeps whichever record watched longer, since
+    the 24 h window forgets the early hours of yesterday. Returns True when the file changed."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            archive = json.loads(handle.read(4_000_000))
+    except (OSError, ValueError):
+        archive = {}
+    days = archive.get('days') if isinstance(archive.get('days'), dict) else {}
+    stored = archive.get('outages') if isinstance(archive.get('outages'), list) else []
+    before = json.dumps({'days': days, 'outages': stored}, sort_keys=True)
+    for day, record in day_records(rows, speed_tests).items():
+        old = days.get(day)
+        if not isinstance(old, dict) or record['monitoredSeconds'] >= old.get(
+            'monitoredSeconds', 0
+        ):
+            days[day] = (
+                record
+                if record['speed'] or not isinstance(old, dict)
+                else {**record, 'speed': old.get('speed')}
+            )
+    known = {outage.get('start') for outage in stored if isinstance(outage, dict)}
+    for outage in closed_outages:
+        if outage.get('end') is not None and outage['start'] not in known:
+            stored.append(
+                {
+                    **{key: round(outage[key]) for key in ('start', 'end', 'seconds')},
+                    'cause': outage['cause'],
+                }
+            )
+    days = dict(sorted(days.items())[-ARCHIVE_DAYS:])
+    stored = sorted(stored, key=lambda outage: outage['start'])[-ARCHIVE_OUTAGES:]
+    if json.dumps({'days': days, 'outages': stored}, sort_keys=True) == before:
+        return False
+    temporary = path + '.tmp'
+    with open(temporary, 'w', encoding='utf-8') as handle:
+        json.dump({'days': days, 'outages': stored}, handle)
+    os.replace(temporary, path)
+    return True
+
+
+def month_report(path, month):
+    """GET /api/v1/internet/report?month=YYYY-MM from the archive; month None = the latest one."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            archive = json.loads(handle.read(4_000_000))
+    except (OSError, ValueError):
+        archive = {}
+    days = archive.get('days') if isinstance(archive.get('days'), dict) else {}
+    months = sorted({day[:7] for day in days if MONTH.fullmatch(day[:7])}, reverse=True)
+    month = month if month in months else (months[0] if months else None)
+    if month is None:
+        return {'months': [], 'month': None}
+    chosen = {day: record for day, record in days.items() if day.startswith(month)}
+    monitored = sum(record.get('monitoredSeconds', 0) for record in chosen.values())
+    provider = sum(record.get('downSeconds', {}).get('provider', 0) for record in chosen.values())
+    home = sum(record.get('downSeconds', {}).get('home', 0) for record in chosen.values())
+    listed = [
+        outage
+        for outage in archive.get('outages') or []
+        if isinstance(outage, dict) and local_day(outage['start']).startswith(month)
+    ]
+    latencies = sorted(r['medianMs'] for r in chosen.values() if r.get('medianMs') is not None)
+    downs = sorted(
+        r['speed']['downMbps']
+        for r in chosen.values()
+        if (r.get('speed') or {}).get('downMbps') is not None
+    )
+    ups = sorted(
+        r['speed']['upMbps']
+        for r in chosen.values()
+        if (r.get('speed') or {}).get('upMbps') is not None
+    )
+
+    def middle(values):
+        return values[len(values) // 2] if values else None
+
+    return {
+        'months': months[:24],
+        'month': month,
+        'daysWatched': len(chosen),
+        'firstDay': min(chosen),
+        'lastDay': max(chosen),
+        'monitoredSeconds': monitored,
+        'availabilityPercent': round(100 * (1 - (provider + home) / monitored), 2)
+        if monitored
+        else None,
+        'downSeconds': {'provider': provider, 'home': home},
+        'outages': [
+            {key: outage[key] for key in ('start', 'end', 'seconds', 'cause')}
+            for outage in listed[-200:]
+        ],
+        'outageCount': len(listed),
+        'longestSeconds': max((outage['seconds'] for outage in listed), default=None),
+        'medianMs': middle(latencies),
+        'speed': {
+            'tests': len(downs),
+            'medianDownMbps': middle(downs),
+            'minDownMbps': downs[0] if downs else None,
+            'medianUpMbps': middle(ups),
+            'minUpMbps': ups[0] if ups else None,
+        },
+    }

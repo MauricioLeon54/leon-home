@@ -1,9 +1,17 @@
 import type { Route } from './core/router.js';
 import { t } from './i18n/index.js';
-import { renderHome } from './pages/home.js';
+import { renderHome } from './pages/home/index.js';
 import { renderDevice } from './pages/network/device.js';
+import { renderHomeDay } from './pages/network/homeDay.js';
 import { renderNetwork } from './pages/network/index.js';
+import { renderInternetReport } from './pages/network/internetReport.js';
+import { renderRadar } from './pages/network/radar.js';
+import { renderSignalMap } from './pages/network/signalMap.js';
+import { renderPlugs } from './pages/plugs/index.js';
+import { renderRoutines } from './pages/plugs/routines.js';
+import { renderShortcuts } from './pages/plugs/shortcuts.js';
 import { renderAbout } from './pages/settings/about.js';
+import { renderBackups } from './pages/settings/backups.js';
 import { renderDns } from './pages/settings/dns.js';
 import { renderSettings } from './pages/settings/index.js';
 import { renderLights } from './pages/settings/lights.js';
@@ -13,6 +21,7 @@ import { renderPower } from './pages/settings/power.js';
 import { renderRadios } from './pages/settings/radios.js';
 import { renderRaspberry } from './pages/settings/raspberry.js';
 import { renderUsb } from './pages/settings/usb.js';
+import { renderSpeakers } from './pages/speakers/index.js';
 import { renderAutomation } from './pages/storage/automation.js';
 import { renderFiles } from './pages/storage/files.js';
 import { renderGuide } from './pages/storage/guide.js';
@@ -24,6 +33,10 @@ export const ROUTES: ReadonlyArray<Route> = [
   { pattern: '/', tab: 'home', title: t('Home'), parent: null, render: renderHome },
   { pattern: '/network', tab: 'network', title: t('Network'), parent: null, render: renderNetwork },
   { pattern: '/network/device/:id', tab: 'network', title: t('Device'), parent: '/network', render: renderDevice },
+  { pattern: '/network/internet-report', tab: 'network', title: t('Monthly report'), parent: '/network', render: renderInternetReport },
+  { pattern: '/network/signal-map', tab: 'network', title: t('Signal map'), parent: '/network', render: renderSignalMap },
+  { pattern: '/network/home-day', tab: 'network', title: t('Home timeline'), parent: '/network', render: renderHomeDay },
+  { pattern: '/network/radar', tab: 'network', title: t('Radio radar'), parent: '/network', render: renderRadar },
   { pattern: '/storage', tab: 'storage', title: t('Storage'), parent: null, render: renderStorage },
   { pattern: '/storage/files', tab: 'storage', title: t('Files'), parent: '/storage', render: renderFiles },
   { pattern: '/storage/movies', tab: 'storage', title: t('Movies'), parent: '/storage', render: renderMovies },
@@ -33,6 +46,11 @@ export const ROUTES: ReadonlyArray<Route> = [
   { pattern: '/settings/about', tab: 'settings', title: t('About'), parent: '/settings', render: renderAbout },
   { pattern: '/settings/raspberry', tab: 'settings', title: 'Raspberry Pi', parent: '/settings', render: renderRaspberry },
   { pattern: '/settings/dns', tab: 'settings', title: t('DNS & filtering'), parent: '/settings', render: renderDns },
+  { pattern: '/speakers', tab: 'settings', title: t('Speakers'), parent: '/settings', render: renderSpeakers },
+  { pattern: '/plugs', tab: 'settings', title: t('Plugs'), parent: '/settings', render: renderPlugs },
+  { pattern: '/plugs/routines', tab: 'settings', title: t('Routines'), parent: '/plugs', render: renderRoutines },
+  { pattern: '/plugs/shortcuts', tab: 'settings', title: t('Siri & Shortcuts'), parent: '/plugs', render: renderShortcuts },
+  { pattern: '/settings/backups', tab: 'settings', title: t('Backups'), parent: '/settings', render: renderBackups },
   { pattern: '/settings/notifications', tab: 'settings', title: t('Phone alerts'), parent: '/settings', render: renderNotifications },
   { pattern: '/settings/raspberry/lights', tab: 'settings', title: t('Lights'), parent: '/settings/raspberry', render: renderLights },
   { pattern: '/settings/raspberry/usb', tab: 'settings', title: 'USB', parent: '/settings/raspberry', render: renderUsb },

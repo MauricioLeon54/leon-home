@@ -1,18 +1,18 @@
-import { drawChart } from '../../charts.js';
-import type { Device, Snapshot } from '../../contracts.js';
+import type { Device, Snapshot } from '../../contracts/network.js';
+import { parseSnapshot } from '../../contracts/snapshot.js';
 import { type Child, h } from '../../core/dom.js';
+import { date, mbps, svgNS } from '../../core/presentation.js';
 import type { PageView, RouteContext } from '../../core/router.js';
-import { artKind, drawing } from '../../deviceArt.js';
 import { t } from '../../i18n/index.js';
-import { date, mbps, svgNS } from '../../presentation.js';
-import { parseSnapshot } from '../../snapshot.js';
 import { emptyState } from '../../ui/empty.js';
 import { list, type ListRow } from '../../ui/list.js';
 import { card, section } from '../../ui/section.js';
-import { bandName, signalText } from '../../wifi.js';
 import { livePage } from '../settings/livePage.js';
+import { drawChart } from './charts.js';
+import { artKind, drawing } from './deviceArt.js';
 import { createDeviceMemory, pauseRow, renameForm, scheduleBlock, wakeRow, wiredRow } from './deviceControls.js';
 import { CONNECTION_NAMES, type NetworkState, presenceOf, scanCurrent, trafficCurrent } from './model.js';
+import { bandName, signalText } from './wifi.js';
 
 const REFRESH_MS = 15_000;
 const NOT_CURRENT = t('No current reading');
