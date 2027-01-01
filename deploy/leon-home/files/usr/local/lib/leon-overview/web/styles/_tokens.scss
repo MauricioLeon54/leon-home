@@ -63,7 +63,7 @@ $type: (
 $radii: (
   'radius-s': 10px,
   'radius-m': 16px,
-  'radius-l': 20px,
+  'radius-l': 22px,
 );
 
 // transitions.dev motion scale
@@ -96,12 +96,13 @@ $scales: (
 $blurs: (
   'blur-small': 2px,
   'blur-medium': 3px,
+  'blur-bar': 24px,
 );
 
 // App frame heights (the bars add the device safe area on top)
 $layout: (
   'nav-height': 52px,
-  'tab-height': 56px,
+  'tab-height': 64px,
 );
 
 $numeric-font:

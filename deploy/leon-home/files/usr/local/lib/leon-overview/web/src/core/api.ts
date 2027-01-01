@@ -2,9 +2,9 @@ import type { ProtectionKey } from '../contracts/dns.js';
 import type { HardwareActions } from '../contracts/hardware.js';
 import type { Schedule } from '../contracts/network.js';
 import { SPEAKER_MAX_AUDIO_BYTES, type SpeakerVolume } from '../contracts/speakers.js';
-import type { AutomationSettingsRequest, StoragePasswordRequest } from '../contracts/storage.js';
+import { type AutomationSettingsRequest, parseStreamUrl, type StoragePasswordRequest } from '../contracts/storage.js';
 import { t } from '../i18n/index.js';
-import { record, string } from './decode.js';
+import { number, record, string } from './decode.js';
 
 /**
  * The address the browser asks for. Tailscale Serve sends /api to Pi-hole on every LEÓN Home, so the
@@ -195,6 +195,24 @@ export async function readStoragePassword(body: StoragePasswordRequest, token: s
   const result = await postJson('/api/v1/storage/password', body, token);
   if (result.ok && result.outcome === 'shown') return { password: string(result.data.password, 128) };
   return { reason: result.message || t('The password is not available') };
+}
+
+const PREPARE_ATTEMPTS = 60; // each waits up to 5 s on the Pi; resuming late in a long movie takes minutes
+/** Ask the Pi to repackage a movie the phone cannot open; resolves once it is written past `from` (seconds). */
+export async function prepareMovie(
+  movie: string,
+  from: number,
+  token: string,
+  signal: AbortSignal
+): Promise<{ status: 'ready'; url: string; seconds: number } | { status: 'unsupported' | 'full' | 'failed' }> {
+  for (let attempt = 0; attempt < PREPARE_ATTEMPTS; attempt++) {
+    const result = await postJson('/api/v1/movies/prepare', { movie, from: Math.floor(from) }, token);
+    signal.throwIfAborted();
+    if (result.outcome === 'ready') return { status: 'ready', url: parseStreamUrl(result.data.url), seconds: number(result.data.seconds, 0, 1_000_000) };
+    if (result.outcome === 'unsupported' || result.outcome === 'full') return { status: result.outcome };
+    if (result.outcome !== 'preparing') break;
+  }
+  return { status: 'failed' };
 }
 
 // The speaker service answers when the message has finished playing: speech, connecting and up to a minute of audio.

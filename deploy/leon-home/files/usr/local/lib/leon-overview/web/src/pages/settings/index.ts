@@ -15,10 +15,9 @@ const when = (isAvailable: boolean, item: ListRow): ReadonlyArray<ListRow> => (i
 function groups({ features, version, availableVersion }: Session): { home: ReadonlyArray<ListRow>; node: ReadonlyArray<ListRow>; app: ReadonlyArray<ListRow> } {
   return {
     home: [
-      ...when(features.plugs, row(ICONS.plug, t('Plugs'), '/plugs', { detail: t('Switch and schedule your Wi-Fi plugs') })),
-      ...when(features.speakers, row(ICONS.speaker, t('Speakers'), '/speakers', { detail: t('Speak or send a voice message home') })),
       row(ICONS.shield, t('DNS & filtering'), '/settings/dns'),
       row(ICONS.ports, t('Router & ports'), '/network?view=ports'),
+      ...when(features.plugs, row(ICONS.plug, t('Plugs and schedules'), '/plugs')),
       row(ICONS.storage, t('Drives & sharing'), '/storage'),
     ],
     node: [

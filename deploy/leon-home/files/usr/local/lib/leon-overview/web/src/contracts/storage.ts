@@ -84,7 +84,9 @@ export interface MoviesView {
     canPlayInline: boolean; // mp4/m4v/mov play in Safari; anything else downloads
     sizeBytes: number | null;
     addedAt: number | null; // unix seconds
+    subtitlesUrl: string | null; // /storage/movie-subtitles?movie=<encoded id>, WebVTT
   }>; // ≤ 2000
+  canStream: boolean; // the Pi can repackage formats Safari does not open (POST /api/v1/movies/prepare)
   review: Array<{ name: string; reason: string; suggestion: string | null }>; // ≤ 50 uploads the organizer could not name; reason is server wording
   lastRun: { at: number; renamed: number; covers: number } | null; // last automatic organizer pass
 }
@@ -99,6 +101,8 @@ const MAX_BYTES = 2 ** 60;
 const MAX_UNIX = 4_102_444_800;
 const POSTER_URL = /^\/storage\/poster\?movie=[^&#]{1,800}$/;
 const MOVIE_ID = /^[^/]{1,255}$/;
+const SUBTITLES_URL = /^\/storage\/movie-subtitles\?movie=[^&#]{1,800}$/;
+const STREAM_URL = /^\/storage\/movie-stream\/[0-9a-f]{24}\/(master|v0)\.m3u8$/;
 const VIDEO_URL = /^\/storage\/movie-video\?movie=[^&#]{1,800}$/;
 
 function matching(value: unknown, pattern: RegExp, maximum: number): string {
@@ -227,8 +231,10 @@ export function parseMovies(value: unknown): MoviesView {
         canPlayInline: boolean(movie.canPlayInline),
         sizeBytes: nullableNumber(movie.sizeBytes, 0, MAX_BYTES),
         addedAt: nullableNumber(movie.addedAt, 0, MAX_UNIX),
+        subtitlesUrl: nullable(movie.subtitlesUrl ?? null, url => matching(url, SUBTITLES_URL, 830)),
       };
     }),
+    canStream: optionalBoolean(root.canStream) ?? false,
     review: items(root.review, 50, item => {
       const entry = record(item);
       return { name: string(entry.name, 255), reason: string(entry.reason, 200), suggestion: nullable(entry.suggestion, text => string(text, 255)) };
@@ -238,4 +244,8 @@ export function parseMovies(value: unknown): MoviesView {
       return { at: number(run.at, 0, MAX_UNIX), renamed: integer(run.renamed, 0, 100_000), covers: integer(run.covers, 0, 100_000) };
     }),
   };
+}
+/** The player address answered by POST /api/v1/movies/prepare. */
+export function parseStreamUrl(value: unknown): string {
+  return matching(value, STREAM_URL, 120);
 }

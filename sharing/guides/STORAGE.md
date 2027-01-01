@@ -23,7 +23,7 @@ administrator writes `/etc/leon-overview/storage.json` (root-owned, mode `0644`)
 ```
 
 Optionally add `"movies": "/srv/…/PELICULAS"` to show another folder below `/srv` in
-**Storage → Movies**, for example another home's movie share mounted read-only. Without it the
+**Movies**, for example another home's movie share mounted read-only. Without it the
 page shows `PELICULAS` on this Pi's drive.
 
 Use at most four peers with `smb://` addresses. Invalid entries are ignored. A peer link opens
@@ -174,14 +174,14 @@ full-size poster (`upnp:albumArtURI`, which VLC also reads) and the LEÓN icon.
   `The.Movie.2019.2160p.WEB-DL.x265-GRP.mkv`, is parsed and checked against
   [TMDB](https://www.themoviedb.org/). When TMDB confirms the title and year, the video and its
   subtitles move to `Title (Year)/Title (Year)[ - 4K|CAM].ext` with TMDB's Spanish title.
-  Otherwise the upload stays where it is and **Storage → Movies → Need a name** lists it with a
+  Otherwise the upload stays where it is and **Movies → Need a name** lists it with a
   suggestion. Nothing is deleted or overwritten; every move is written to
   `/var/lib/leon-storage/moves.jsonl`. Uploads changed in the last 15 minutes are left alone,
   so a copy in progress is never moved.
 - **Posters.** Each `Title (Year)` folder without `folder.jpg` gets the TMDB poster. Gerbera,
   Kodi, Finder, Windows and the phone show it. Put another image there as `folder.jpg` to
   replace a wrong one; existing posters are never overwritten.
-- **Phone.** **Storage → Movies** shows every movie by poster, with recently added ones in a
+- **Phone.** **Movies** shows every movie by poster, with recently added ones in a
   swipeable row, search, and Play or Download.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

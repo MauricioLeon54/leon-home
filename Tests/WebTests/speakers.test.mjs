@@ -94,8 +94,7 @@ for (const browserType of [chromium, webkit]) {
   test(`${browserType.name()} speakers say text, send an audio file as 16 kHz mono WAV and replay recent messages`, async () => {
     const app = await start(browserType, speakersView);
     try {
-      await app.page.goto('https://leon.test/settings');
-      await app.page.getByRole('link', { name: /Speakers/ }).click();
+      await app.page.goto('https://leon.test/speakers');
       await app.page.getByText('La cena está lista').waitFor();
 
       await app.page.getByRole('radio', { name: 'Kitchen' }).click();

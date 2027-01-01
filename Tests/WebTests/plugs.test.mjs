@@ -43,7 +43,8 @@ async function start(browserType, initial) {
       const name = pathname.slice('/assets/'.length);
       return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL(name, directory)) });
     }
-    if (pathname.startsWith('/settings') || pathname.startsWith('/plugs')) return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': policy }, body: shell });
+    if (pathname === '/' || pathname.startsWith('/settings') || pathname.startsWith('/plugs'))
+      return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': policy }, body: shell });
     return route.fulfill({ status: 404 });
   });
   return {
@@ -97,6 +98,31 @@ for (const browserType of [chromium, webkit]) {
       assert.deepEqual(app.errors, []);
     } finally {
       await app.close();
+    }
+  });
+
+  test(`${browserType.name()} Home switches a plug in one tap, and never one that did not answer`, async () => {
+    const plug = { id: PLUG, name: 'Porch lights', on: false, checkedAt: 1_794_000_000, schedule: null };
+    const app = await start(browserType, { status: 'ok', plugs: [plug, { ...plug, id: 'zz00cd11ef22ab33cd44ef', name: 'Fan', on: null }] });
+    try {
+      await app.page.goto('https://leon.test/'); // no Home readings here: the controls do not depend on them
+      const tile = app.page.getByRole('button', { name: /Porch lights/ });
+      await tile.click();
+      await app.page.locator('.tile-control[aria-pressed="true"]', { hasText: 'Porch lights' }).waitFor();
+      assert.deepEqual(app.posts, [{ path: '/leon/v1/plugs/switch', token: 'token-fixture', body: { plug: PLUG, on: true } }]);
+      assert.match(await tile.textContent(), /On$/);
+    } finally {
+      await app.close();
+    }
+    const silent = await start(browserType, { status: 'ok', plugs: [{ ...plug, on: null }] });
+    try {
+      await silent.page.goto('https://leon.test/');
+      const tile = silent.page.getByRole('button', { name: /Porch lights/ });
+      await tile.waitFor();
+      assert.equal(await tile.isDisabled(), true);
+      assert.match(await tile.textContent(), /No answer/);
+    } finally {
+      await silent.close();
     }
   });
 

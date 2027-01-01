@@ -13,10 +13,12 @@ native app's motion scale from `docs/DESIGN.md`.
 - **Space and hairlines instead of cards.** Sections are separated by spacing and a 1 px
   rule. A filled surface is reserved for things you operate (the inspector, switch rows,
   dialogs, the update decision) or hardware (the port panel).
-- **Everything visible, in order of importance.** Home reads: status, Internet, Pi-hole
-  (with top domains and clients), Raspberry Pi (six readings and the 24 h temperature) beside
-  Services, the home network, Tailscale beside backups, then the tablet. Pairs sit side by
-  side from 560 px. Only long lists (“Show 4 more”) and method notes are collapsed; their open
+- **Home is for doing and deciding.** It reads: status, controls, movies left half way, what is
+  pending, then one number per part of the home. The number's tile opens the page that explains it,
+  and “All readings” holds every reading in full. A plug is a tile that is lit while it is on and
+  switches with one tap; only the plug's own answer moves it.
+- **History folds away.** On the map, devices the latest scan did not see are one line per branch
+  until asked for; a search opens them. Long lists and method notes are collapsed too. Their open
   state survives refreshes.
 - **Sentence case, no eyebrows.** Section titles are 17 px semibold. Metadata is 13 px
   muted and right-aligned in the section head.
@@ -84,7 +86,7 @@ untouched. Push notifications keep their own wording.
 
 The panel is one app (see `docs/APP-STRUCTURE.md` for routes, API and phases). `overview.py`
 serves one shell for every app route, `src/main.ts` loads `/api/v1/session` and starts
-`src/core/router.ts` (tab stacks, back button, View Transitions). All four tabs run in the app;
+`src/core/router.ts` (tab stacks, back button, View Transitions). All five tabs run in the app;
 the only other page is the family edition's `/updates`.
 
 Build pages only from `src/ui/` (section, inset list rows, switch, reading, segmented control,
@@ -99,6 +101,9 @@ All values come from the transitions.dev token scale in `_tokens.scss`.
 
 | Interaction                   | Recipe                 | Timing                                         |
 | ----------------------------- | ---------------------- | ---------------------------------------------- |
+| First paint of Home           | Staggered arrival      | 400 ms, 12 px rise, 3 px blur, 40 ms apart     |
+| Active tab                    | Position change        | the marker slides, 350 ms smooth-out           |
+| Poster to its movie page      | Shared element         | 400 ms smooth-out, both ways                   |
 | Section change (tab bar)      | Page slide, enter only | 250 ms, 8 px rise, 3 px blur, smooth-out       |
 | Device sheet (phones)         | Panel reveal           | open 400 ms, close 350 ms, 2 px blur           |
 | Confirmations                 | Modal                  | open 250 ms from 0.96, close 150 ms            |

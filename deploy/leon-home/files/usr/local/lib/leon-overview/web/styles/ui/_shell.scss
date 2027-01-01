@@ -69,7 +69,7 @@ $column: 720px;
 .view {
   max-width: $column;
   margin: 0 auto;
-  padding: calc(var(--nav-height) + env(safe-area-inset-top)) var(--gutter) calc(var(--tab-height) + env(safe-area-inset-bottom) + 32px);
+  padding: calc(var(--nav-height) + env(safe-area-inset-top)) var(--gutter) calc(var(--tab-height) + env(safe-area-inset-bottom) + 44px);
   outline: none;
 }
 .large-title {
@@ -147,40 +147,62 @@ $column: 720px;
 // Tab bar
 .tabbar {
   position: fixed;
-  inset: auto 0 0;
+  // A bar that floats: pages run to the edge of the screen behind it.
+  inset: auto max(12px, var(--column-inset) - 4px) max(10px, env(safe-area-inset-bottom) - 8px);
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  height: calc(var(--tab-height) + env(safe-area-inset-bottom));
-  padding: 0 var(--column-inset) env(safe-area-inset-bottom);
-  background: veil(0.95);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
-  @include hairline;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: var(--tab-height);
+  padding: 5px;
+  border: 1px solid color('line-strong');
+  border-radius: 999px;
+  background: color-mix(in srgb, color('surface') 92%, transparent);
+  -webkit-backdrop-filter: blur(var(--blur-bar)) saturate(1.6);
+  backdrop-filter: blur(var(--blur-bar)) saturate(1.6);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+
+  .tab-marker {
+    grid-area: 1 / 1;
+    border-radius: 999px;
+    background: tint(0.1);
+    transform: translateX(calc(var(--tab, 0) * 100%));
+    pointer-events: none; // it moves over the tabs, and a tap belongs to the tab
+    transition: transform var(--duration-medium) var(--ease-smooth-out);
+  }
 
   a {
     display: flex;
+    grid-row: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 1px;
     min-height: $tap;
+    border-radius: 999px;
     color: color('muted');
     text-decoration: none;
     font-size: 11px;
     font-weight: 500;
-    transition: color var(--duration-quick) var(--ease-smooth-out);
+    transition:
+      color var(--duration-quick) var(--ease-smooth-out),
+      transform var(--duration-quick) var(--ease-smooth-out);
+
+    @for $index from 1 through 5 {
+      &:nth-of-type(#{$index}) {
+        grid-column: $index;
+      }
+    }
 
     &[aria-current] {
       color: color('text');
     }
     &:active {
-      opacity: 0.6;
+      transform: scale(0.94);
     }
   }
   .icon {
-    width: 25px;
-    height: 25px;
+    width: 23px;
+    height: 23px;
   }
   a[aria-current] .icon {
     stroke-width: 2.1;
@@ -229,11 +251,17 @@ $column: 720px;
     align-content: start;
     gap: 2px;
     padding: 84px 12px 24px;
-    border-top: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     background: #0e0e0e url('/brand/wordmark.png') 24px 30px / 84px auto no-repeat; // the brand's ground, in both themes
     backdrop-filter: none;
 
+    .tab-marker {
+      display: none;
+    }
     a {
+      grid-area: auto !important; // one under the other, in the order of the markup
       flex-direction: row;
       justify-content: flex-start;
       gap: 12px;
@@ -273,6 +301,7 @@ $column: 720px;
 ::view-transition-group(navbar),
 ::view-transition-group(tabbar) {
   animation-duration: 0s;
+  z-index: 4; // above the moving page, whose layers carry their own order
 }
 ::view-transition-old(navbar),
 ::view-transition-old(tabbar) {

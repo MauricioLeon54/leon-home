@@ -53,6 +53,7 @@ $slide: 70%;
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 
@@ -66,6 +67,10 @@ $slide: 70%;
 }
 
 // Featured rail: bleeds to the screen edges and centres the snapped poster.
+// The rail is the page's first picture; without anything to continue it starts right under the title.
+.movies > .group + .movie-featured {
+  margin-top: 26px;
+}
 .movie-featured {
   margin: 4px calc(-1 * var(--gutter)) 0;
 }
@@ -118,11 +123,12 @@ $slide: 70%;
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 4px calc((100% - #{$slide}) / 2) 0;
+  justify-content: center;
+  padding: 4px var(--gutter) 0;
+  text-align: center;
 }
 .movie-rail-name {
   min-width: 0;
-  flex: 1;
 }
 .movie-rail-title {
   display: inline;
@@ -202,25 +208,159 @@ $slide: 70%;
   overflow-wrap: anywhere;
 }
 
-// Detail sheet
-.movie-detail {
+// One movie. The poster keeps its identity from the grid to here, so it travels between the pages.
+.is-travelling {
+  view-transition-name: movie-poster;
+}
+::view-transition-group(movie-poster) {
+  z-index: 3;
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-smooth-out);
+}
+::view-transition-old(movie-poster),
+::view-transition-new(movie-poster) {
+  height: 100%;
+  object-fit: cover;
+}
+.view:has(> .page > .watch) > .large-title {
+  // The movie's own title stands under its poster; the page's name stays for screen readers.
+  height: 12px;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.watch {
+  position: relative;
+  isolation: isolate;
   display: grid;
   justify-items: center;
-  gap: 12px;
-  text-align: center;
+  gap: 22px;
+}
+.watch-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * (var(--nav-height) + env(safe-area-inset-top) + 12px)) calc(-1 * var(--gutter)) auto;
+  height: min(74vh, 620px);
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 30%, transparent);
+  -webkit-mask-image: linear-gradient(#000 30%, transparent);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.5;
+    filter: blur(44px) saturate(1.5);
+    transform: scale(1.3);
+  }
+}
+.watch-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(62vw, 270px);
+  transition: width var(--duration-medium) var(--ease-smooth-out);
 
   > .poster {
-    width: min(58vw, 240px);
+    width: 100%;
     border-radius: var(--radius-m);
+    box-shadow:
+      0 0 0 1px color('line-strong'),
+      0 24px 60px rgba(0, 0, 0, 0.42);
   }
-  .buttons {
-    justify-content: center;
+  &.is-loading::after {
+    content: '';
+    position: absolute;
+    width: 46px;
+    height: 46px;
+    border: 3px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
+    animation: watch-turn 0.9s linear infinite;
   }
+  &.is-playing {
+    width: 100%;
+  }
+}
+@keyframes watch-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.player-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-m);
+  background: #000;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+  animation: arrive var(--duration-slow) var(--ease-smooth-out) both;
+}
+.watch-body {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: center;
+
   .note {
     margin: 0;
   }
 }
-.movie-detail-facts {
+.watch-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.watch-facts {
   color: color('muted');
   @include numeric;
+}
+.watch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+
+  .is-watching & {
+    display: none;
+  }
+}
+.watch-play {
+  gap: 8px;
+  min-width: 200px;
+  min-height: 52px;
+  font-size: var(--text-l);
+  font-weight: 600;
+}
+.icon.is-solid {
+  fill: currentColor;
+}
+.watch-status {
+  min-height: 1.45em;
+  color: color('muted');
+  font-size: var(--text-s);
+
+  &.is-warn {
+    max-width: 44ch;
+    color: color('warn');
+  }
+}
+.watch-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 20px;
+
+  .link-button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
 }

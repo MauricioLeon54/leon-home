@@ -88,6 +88,8 @@ export function applyFilter(root: HTMLElement, query: string, total: number): vo
       if (isMatch) shown++;
     }
     visible += shown;
+    const away = branch.querySelector('details');
+    if (away) away.open = needle !== '' ? [...away.querySelectorAll<HTMLElement>('.node')].some(element => element.hidden === false) : away.dataset.keptOpen === 'true';
     branch.hidden = shown === 0;
     const count = branch.querySelector('.count');
     if (count) count.textContent = shown === tiles.length ? String(tiles.length) : t('{0} of {1}', shown, tiles.length);
@@ -109,6 +111,29 @@ export function mapView(snapshot: Snapshot, state: NetworkState, memory: Network
     groups.set(group, [...(groups.get(group) ?? []), device]);
   }
   let order = 0;
+  // A device the latest scan did not see is history: one line until it is asked for.
+  const isShown = (device: Device): boolean => device.isNew || presenceOf(device, scanCurrent(state)) !== 'away';
+  function awayTiles(group: Group, devices: ReadonlyArray<Device>): HTMLElement | null {
+    if (devices.length === 0) return null;
+    const details = h('details', { className: 'away-devices' }, [
+      h('summary', { text: devices.length === 1 ? t('1 not seen now') : t('{0} not seen now', devices.length) }),
+      h(
+        'div',
+        { className: 'tiles' },
+        devices.map(device => tile(device, order++, state, memory))
+      ),
+    ]);
+    const key = `away-${group}`;
+    details.open = memory.openNotes.has(key);
+    details.dataset.keptOpen = String(details.open);
+    details.addEventListener('toggle', () => {
+      if (memory.query !== '') return; // the search opened it
+      details.dataset.keptOpen = String(details.open);
+      if (details.open) memory.openNotes.add(key);
+      else memory.openNotes.delete(key);
+    });
+    return details;
+  }
   const branches = GROUPS.flatMap(group => {
     const devices = [...(groups.get(group) ?? [])].sort(byName);
     if (!devices.length) return [];
@@ -122,7 +147,11 @@ export function mapView(snapshot: Snapshot, state: NetworkState, memory: Network
         h(
           'div',
           { className: 'tiles' },
-          devices.map(device => tile(device, order++, state, memory))
+          devices.filter(isShown).map(device => tile(device, order++, state, memory))
+        ),
+        awayTiles(
+          group,
+          devices.filter(device => !isShown(device))
         ),
       ]),
     ];

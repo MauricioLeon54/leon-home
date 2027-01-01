@@ -1,8 +1,8 @@
 import { h, icon, ICONS } from '../core/dom.js';
 import { t } from '../i18n/index.js';
 
-export type Tab = 'home' | 'network' | 'storage' | 'settings';
-export const TABS: ReadonlyArray<Tab> = ['home', 'network', 'storage', 'settings'];
+export type Tab = 'home' | 'movies' | 'network' | 'storage' | 'settings';
+export const TABS: ReadonlyArray<Tab> = ['home', 'movies', 'network', 'storage', 'settings'];
 
 export interface TabDefinition {
   label: string;
@@ -11,6 +11,7 @@ export interface TabDefinition {
 }
 export const TAB_DEFINITIONS = {
   home: { label: t('Home'), root: '/', icon: ICONS.home },
+  movies: { label: t('Movies'), root: '/movies', icon: ICONS.film },
   network: { label: t('Network'), root: '/network', icon: ICONS.network },
   storage: { label: t('Storage'), root: '/storage', icon: ICONS.storage },
   settings: { label: t('Settings'), root: '/settings', icon: ICONS.settings },
@@ -33,9 +34,11 @@ export function createTabBar(onSelect: (tab: Tab) => void): TabBar {
     });
     links.set(tab, link);
   }
+  const element = h('nav', { className: 'tabbar', attrs: { 'aria-label': t('Sections') } }, [h('i', { className: 'tab-marker', attrs: { 'aria-hidden': 'true' } }), ...links.values()]);
   return {
-    element: h('nav', { className: 'tabbar', attrs: { 'aria-label': t('Sections') } }, [...links.values()]),
+    element,
     setActive(active) {
+      element.style.setProperty('--tab', String(TABS.indexOf(active)));
       for (const [tab, link] of links) {
         if (tab === active) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');

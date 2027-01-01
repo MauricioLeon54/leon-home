@@ -46,43 +46,142 @@
 .card .buttons {
   margin-top: 18px;
 }
-// Tiles for a thumb: as many as fit in one row, and the last ones on a second.
-.shortcuts {
+// Controls: one tap does the thing. A plug is lit while it is on.
+.home-live:empty {
+  display: none;
+}
+.controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: 8px;
-  margin-top: 22px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 
-  @media (max-width: 480px) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+  // An odd number leaves no hole: the first one, a plug when there is any, takes the whole row.
+  > :first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+  @include desktop {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 
-    > a {
-      grid-column: span 2;
-    }
-    // Five tiles: three and two, without a hole.
-    > a:nth-child(4):nth-last-child(2),
-    > a:nth-child(5):last-child,
-    > a:first-child:nth-last-child(-n + 2),
-    > a:first-child:nth-last-child(2) + a {
-      grid-column: span 3;
+    > :first-child:nth-last-child(odd) {
+      grid-column: auto;
     }
   }
 }
-.shortcut {
+.tile-control {
+  appearance: none;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 84px;
-  padding: 13px 14px 12px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 12px;
   border: 1px solid color('line');
-  border-radius: var(--radius-m);
+  border-radius: var(--radius-l);
   background: color('surface');
   color: color('text');
-  font-weight: 600;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform var(--duration-quick) var(--ease-smooth-out),
+    background-color var(--duration-fast) var(--ease-smooth-out),
+    color var(--duration-fast) var(--ease-smooth-out);
+
+  &:active:not(:disabled) {
+    transform: scale(var(--scale-large));
+  }
+  &:disabled {
+    cursor: default;
+
+    .tile-control-body b {
+      color: color('muted');
+    }
+  }
+  &[aria-pressed='true'] {
+    background: color('text');
+    border-color: color('text');
+    color: color('bg');
+
+    .tile-control-icon {
+      background: color('fill-warn');
+      color: #171614; // obsidian on the lamp colour, in both themes
+    }
+    small {
+      color: inherit;
+      opacity: 0.72;
+    }
+  }
+  &[aria-busy='true'] .tile-control-icon {
+    animation: control-breathe var(--duration-very-slow) var(--ease-in-out) infinite alternate;
+  }
+}
+.tile-control-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: color('raised');
+  transition:
+    background-color var(--duration-fast) var(--ease-smooth-out),
+    color var(--duration-fast) var(--ease-smooth-out);
+
+  .icon {
+    width: 22px;
+    height: 22px;
+  }
+}
+.tile-control-body {
+  display: grid;
+  min-width: 0;
+
+  b {
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  small {
+    color: color('muted');
+    font-size: var(--text-s);
+    line-height: 1.3;
+  }
+}
+@keyframes control-breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
+// At a glance: one number for each part of the home; the tile opens its page.
+.glances {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr));
+  gap: 10px;
+
+  @media (max-width: 480px) {
+    > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+}
+.glance {
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  min-height: 124px;
+  padding: 14px;
+  overflow: hidden;
+  border: 1px solid color('line');
+  border-radius: var(--radius-l);
+  background: color('surface');
+  color: color('text');
   text-decoration: none;
   -webkit-touch-callout: none;
-  user-select: none;
   transition: transform var(--duration-quick) var(--ease-smooth-out);
 
   &:active {
@@ -93,15 +192,155 @@
       border-color: color('line-strong');
     }
   }
+  &.is-warn {
+    .glance-head,
+    .glance-detail {
+      color: color('warn');
+    }
+  }
+  &.is-stale .glance-value {
+    color: color('muted');
+  }
+  .chart-spark {
+    position: absolute;
+    inset: auto 0 0;
+    height: 30px;
+    opacity: 0.35;
+    pointer-events: none;
+  }
+}
+.glance-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: color('muted');
+  font-size: var(--text-s);
+  font-weight: 500;
+
+  .icon {
+    width: 17px;
+    height: 17px;
+  }
+  span {
+    @include ellipsis;
+  }
+}
+.glance-value {
+  margin-top: 16px;
+  @include numeric;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.glance-detail {
+  margin-top: 2px;
+  color: color('muted');
+  font-size: var(--text-s);
+}
+
+// Continue watching: shared by Home and Movies.
+.resume-rail {
+  display: flex;
+  gap: 10px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  > li {
+    flex: 0 0 min(78%, 290px);
+    scroll-snap-align: start;
+  }
+}
+.resume {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  padding: 10px;
+  border: 1px solid color('line');
+  border-radius: var(--radius-l);
+  background: color('surface');
+  color: color('text');
+  text-decoration: none;
+  transition: transform var(--duration-quick) var(--ease-smooth-out);
+
+  &:active {
+    transform: scale(var(--scale-medium));
+  }
+  .poster {
+    flex: none;
+    width: 58px;
+  }
+  .poster-placeholder {
+    padding: 6px;
+    font-size: 9px;
+  }
+}
+.resume-body {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.resume-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.resume-time {
+  color: color('muted');
+  font-size: var(--text-s);
+  @include numeric;
+}
+.resume-bar {
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color('raised');
+
+  &::before {
+    content: '';
+    display: block;
+    width: calc(var(--seen) * 100%);
+    height: 100%;
+    border-radius: inherit;
+    background: color('text');
+  }
+}
+
+// First paint: the parts rise one after the other.
+.is-arriving {
+  animation: arrive var(--duration-slow) var(--ease-smooth-out) both;
+  animation-delay: calc(var(--order) * var(--duration-stagger));
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-medium));
+    filter: blur(var(--blur-medium));
+  }
 }
 @media (min-width: $rail-min) {
   .home {
     columns: 2;
     column-gap: 40px;
 
-    > .status,
-    > .shortcuts {
-      column-span: all;
+    &:has(> .status) {
+      columns: auto;
     }
     > .group {
       break-inside: avoid;

@@ -98,7 +98,8 @@ async function start(browserType, { home, onPause, onBlocking } = {}) {
       const name = pathname.slice('/assets/'.length);
       return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL(name, directory)) });
     }
-    if (['/', '/settings', '/settings/about', '/settings/dns'].includes(pathname)) return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': policy }, body: shell });
+    if (['/', '/readings', '/settings', '/settings/about', '/settings/dns'].includes(pathname))
+      return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': policy }, body: shell });
     return route.fulfill({ status: 404 });
   });
   return {
@@ -131,11 +132,13 @@ for (const browserType of [chromium, webkit]) {
     assert.equal(await app.page.locator('.large-title').textContent(), 'Home');
     const headline = app.page.locator('.status-line');
     assert.ok(parseFloat(await headline.evaluate(element => globalThis.getComputedStyle(element).fontSize)) >= 27, 'the status sentence is the large moment of Home');
-    const internet = app.page.locator('.reading', { hasText: 'Internet' }).first();
-    assert.match(await internet.textContent(), /12 ms/);
+    assert.match(await app.page.getByRole('link', { name: /^Internet/ }).textContent(), /12 ms/);
+    assert.match(await app.page.getByRole('link', { name: /^Ad blocking/ }).textContent(), /18%/);
+    await app.page.getByRole('link', { name: 'All readings' }).click();
     const routerDns = app.page.locator('.reading', { hasText: 'Router DNS' });
     assert.equal(await routerDns.locator('.reading-value').textContent(), '—');
     assert.equal(await app.page.locator('.tabbar a[aria-current="page"]').textContent(), 'Home');
+    assert.equal(await app.page.locator('.nav-back').textContent(), 'Home');
     assert.deepEqual(app.errors, []);
   });
 
@@ -162,8 +165,8 @@ for (const browserType of [chromium, webkit]) {
     browserType,
     `${browserType.name()} a failed refresh keeps earlier readings and shows the stale banner after 90 s`,
     async app => {
-      await app.page.goto('https://leon.test/');
-      await app.page.getByText('Everything is running').waitFor();
+      await app.page.goto('https://leon.test/readings');
+      await app.page.locator('.reading', { hasText: 'Internet' }).first().waitFor();
       await app.page.clock.runFor(30_001);
       await app.page.clock.runFor(30_001);
       assert.equal(await app.page.locator('.banner').isHidden(), true);
@@ -182,7 +185,7 @@ for (const browserType of [chromium, webkit]) {
     let posted;
     const app = await start(browserType, { onPause: request => (posted = { token: request.headers()['x-leon-token'], body: request.postDataJSON() }) });
     try {
-      await app.page.goto('https://leon.test/');
+      await app.page.goto('https://leon.test/readings');
       await app.page.getByRole('button', { name: 'Pause 5 min' }).click();
       await app.page.locator('.toast.is-applied', { hasText: 'Blocking paused for 5 min' }).waitFor();
       assert.deepEqual(posted, { token: 'token-fixture', body: { seconds: 300 } });
@@ -192,7 +195,7 @@ for (const browserType of [chromium, webkit]) {
     }
   });
 
-  test(`${browserType.name()} the ad blocker keeps the verified setting across Home and DNS`, async () => {
+  test(`${browserType.name()} the ad blocker keeps the verified setting across All readings and DNS`, async () => {
     let enabled = true;
     let confirm = true;
     const writes = [];
@@ -210,7 +213,7 @@ for (const browserType of [chromium, webkit]) {
       },
     });
     try {
-      await app.page.goto('https://leon.test/');
+      await app.page.goto('https://leon.test/readings');
       const label = { name: 'Network ad blocker' };
       await app.page.getByRole('switch', { ...label, checked: true }).click();
       await app.page.getByRole('switch', { ...label, checked: false }).waitFor();
@@ -322,7 +325,7 @@ for (const browserType of [chromium, webkit]) {
         const focus = await nextTab.evaluate(element => globalThis.getComputedStyle(element).outlineStyle);
         assert.equal(focus, 'solid');
         const colors = await app.page
-          .locator('.reading-label')
+          .locator('.glance-detail')
           .first()
           .evaluate(element => {
             const style = globalThis.getComputedStyle(element);
@@ -358,7 +361,7 @@ function contrast(foreground, background) {
 }
 
 for (const browserType of [chromium, webkit]) {
-  test(`${browserType.name()} Home offers this node's shortcuts and fits phones, tablets and computers in both themes`, async () => {
+  test(`${browserType.name()} Home offers only this node's controls and fits phones, tablets and computers in both themes`, async () => {
     const app = await start(browserType);
     try {
       for (const colorScheme of ['light', 'dark']) {
@@ -367,8 +370,7 @@ for (const browserType of [chromium, webkit]) {
           await app.page.setViewportSize({ width, height: 844 });
           await app.page.goto('https://leon.test/');
           await app.page.getByText('Everything is running').waitFor();
-          const shortcuts = app.page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link');
-          assert.deepEqual(await shortcuts.allTextContents(), ['Movies', 'Files'], 'plugs and speakers appear only where they exist');
+          assert.equal(await app.page.getByText('Controls').count(), 0, 'plugs and speakers appear only where they exist');
           assert.equal(await app.page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), 0, `${width}px`);
           const sections = await app.page.getByRole('navigation', { name: 'Sections' }).boundingBox();
           assert.equal(sections.x === 0 && sections.width < 300, width === 1440, 'the sections are a rail only when there is room');
@@ -388,7 +390,7 @@ test('a node without the nightly backup does not offer or warn about it', async 
   try {
     await app.page.goto('https://leon.test/');
     await app.page.getByText('Everything is running').waitFor();
-    assert.equal(await app.page.getByText('Backups and source').count(), 0);
+    assert.equal(await app.page.getByRole('link', { name: /Backup/ }).count(), 0);
     await app.page.goto('https://leon.test/settings');
     await app.page.getByRole('link', { name: /Phone alerts/ }).waitFor();
     assert.equal(await app.page.getByRole('link', { name: /Backups/ }).count(), 0);

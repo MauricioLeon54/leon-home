@@ -37,6 +37,8 @@ interface HistoryState {
 }
 type Direction = 'push' | 'pop' | 'tab' | 'none';
 
+const RESTORE_WAIT_MS = 4000;
+
 function match(routes: ReadonlyArray<Route>, pathname: string): Match | null {
   const parts = pathname.replace(/\/+$/, '').split('/').slice(1);
   for (const route of routes) {
@@ -111,7 +113,7 @@ export function startRouter(root: HTMLElement, routes: ReadonlyArray<Route>, ses
       current = { path, match: found, view, controller };
       lastPathByTab.set(route.tab, path);
       tabBar.setActive(route.tab);
-      window.scrollTo(0, direction === 'push' ? 0 : (scrollByPath.get(path) ?? 0));
+      restoreScroll(direction === 'push' ? 0 : (scrollByPath.get(path) ?? 0), controller.signal);
     };
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (direction === 'none' || reduced || typeof document.startViewTransition !== 'function') {
@@ -121,6 +123,24 @@ export function startRouter(root: HTMLElement, routes: ReadonlyArray<Route>, ses
     document.documentElement.dataset.navigation = direction;
     const transition = document.startViewTransition(swap);
     void transition.finished.finally(() => delete document.documentElement.dataset.navigation);
+  }
+  /** Most pages load after they open, so the old place may not exist yet: wait for it, unless the person scrolls. */
+  function restoreScroll(top: number, signal: AbortSignal): void {
+    window.scrollTo(0, top);
+    if (top <= document.documentElement.scrollHeight - window.innerHeight) return;
+    const observer = new ResizeObserver(() => {
+        if (top > document.documentElement.scrollHeight - window.innerHeight) return;
+        stop();
+        window.scrollTo(0, top);
+      }),
+      timer = setTimeout(stop, RESTORE_WAIT_MS);
+    function stop(): void {
+      clearTimeout(timer);
+      observer.disconnect();
+    }
+    observer.observe(content);
+    for (const type of ['touchstart', 'wheel', 'keydown'] as const) window.addEventListener(type, stop, { once: true, passive: true, signal });
+    signal.addEventListener('abort', stop, { once: true });
   }
   function backFor(parent: Match | null): { label: string; onBack: () => void } | null {
     if (!parent) return null;

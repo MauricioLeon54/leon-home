@@ -793,3 +793,37 @@ $ping-period: 2.8s;
 .card + .spaced {
   margin-top: 12px;
 }
+
+// Devices the latest scan did not see, one line per branch until asked for.
+.branch > .tiles:empty {
+  display: none;
+}
+.away-devices {
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: color('muted');
+    font-size: var(--text-s);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::after {
+      content: '';
+      width: 7px;
+      height: 7px;
+      margin-top: -4px;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+      transition: transform var(--duration-fast) var(--ease-smooth-out);
+    }
+  }
+  &[open] > summary::after {
+    margin-top: 4px;
+    transform: rotate(225deg);
+  }
+}

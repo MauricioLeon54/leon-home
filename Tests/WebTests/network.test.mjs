@@ -247,13 +247,14 @@ for (const browserType of [chromium, webkit]) {
 
   appTest(browserType, `${browserType.name()} a device opens its own page with a back button`, async app => {
     await app.page.goto('https://leon.test/network');
+    await app.page.getByText('not seen now').first().click();
     await app.page.locator('.tiles a.node', { hasText: 'Desk PC' }).click();
     await app.page.getByText('Not seen in the latest scan.').waitFor();
     assert.equal(url(app.page).pathname, '/network/device/192.168.1.30');
     assert.equal(await app.page.locator('.large-title').textContent(), 'Desk PC');
     assert.equal(await app.page.locator('.nav-back').textContent(), 'Network');
     await app.page.locator('.nav-back').click();
-    await app.page.locator('.tiles a.node').first().waitFor();
+    await app.page.locator('a.node').first().waitFor();
     assert.equal(url(app.page).pathname, '/network');
     assert.deepEqual(app.errors, []);
   });
@@ -309,7 +310,7 @@ for (const browserType of [chromium, webkit]) {
     await app.page.goto('https://leon.test/network/device/192.168.1.99');
     await app.page.getByText('This device is not in the latest scan').waitFor();
     await app.page.getByRole('link', { name: /Back to Network/ }).click();
-    await app.page.locator('.tiles a.node').first().waitFor();
+    await app.page.locator('a.node').first().waitFor();
     assert.equal(url(app.page).pathname, '/network');
     assert.deepEqual(app.errors, []);
   });
@@ -460,6 +461,7 @@ for (const browserType of [chromium, webkit]) {
       try {
         await app.page.goto(`https://leon.test/network?view=${view}`);
         const selector = view === 'map' ? '.tiles a.node' : '.traffic-row';
+        if (view === 'map') await app.page.getByText('not seen now').first().click(); // and it stays open below
         await app.page.locator(selector).first().waitFor();
         await app.page.locator(selector).first().focus();
         const before = await app.page.locator(selector).first().elementHandle();

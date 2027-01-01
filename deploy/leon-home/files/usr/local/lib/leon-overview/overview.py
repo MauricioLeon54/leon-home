@@ -59,6 +59,11 @@ try:
     import signal_map
 except ImportError:
     home_diary = signal_map = None
+try:
+    # Optional: without it, or without ffmpeg, formats a phone cannot open stay downloads.
+    import movie_stream
+except ImportError:
+    movie_stream = None
 
 PORT = int(os.environ.get('OVERVIEW_PORT', '8090'))
 OWNERS = {
@@ -146,7 +151,10 @@ APP_ROUTES = frozenset(
         '/storage',
         '/storage/files',
         '/storage/guide',
-        '/storage/movies',
+        '/readings',
+        '/movies',
+        '/movies/watch',
+        '/storage/movies',  # bookmarks from before Movies had its own section
         '/storage/automation',
         '/automation',
         '/settings',
@@ -3512,7 +3520,7 @@ def movie_row(entry):
     match = MOVIE_NAME.fullmatch(entry.name)
     if not match or entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
         return None
-    has_poster, best = False, None
+    has_poster, has_subtitles, best = False, False, None
     try:
         with os.scandir(entry.path) as files:
             for index, item in enumerate(files):
@@ -3522,6 +3530,8 @@ def movie_row(entry):
                     continue
                 if item.name == 'folder.jpg':
                     has_poster = True
+                elif item.name == f'{entry.name}.srt':
+                    has_subtitles = movie_stream is not None
                 elif visible(item.name) and item.name.rpartition('.')[2].lower() in MOVIE_VIDEOS:
                     length = item.stat(follow_symlinks=False).st_size
                     if best is None or length > best[1]:
@@ -3537,6 +3547,7 @@ def movie_row(entry):
         'posterUrl': f'/storage/poster?movie={movie_id}' if has_poster else None,
         'videoUrl': f'/storage/movie-video?movie={movie_id}' if best else None,
         'canPlayInline': bool(best) and best[0].rpartition('.')[2].lower() in INLINE_VIDEOS,
+        'subtitlesUrl': f'/storage/movie-subtitles?movie={movie_id}' if has_subtitles else None,
         'sizeBytes': best[1] if best else None,
         'addedAt': added,
     }
@@ -3657,6 +3668,8 @@ def movies_view():
         'isAvailable': movies is not None,
         'folder': os.path.basename(root),
         'movies': movies or [],
+        # Other formats play in the app only where ffmpeg can repackage them.
+        'canStream': movie_stream is not None and movie_stream.available(),
         'review': review if movies is not None else [],
         'lastRun': last_run,
     }
@@ -3997,7 +4010,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             '/api/v1/movies',
             '/storage/poster',
             '/storage/movie-video',
-        ):
+            '/storage/movie-subtitles',
+        ) or path.startswith('/storage/movie-stream/'):
             return self.storage_get(path)
         if (
             path in ('/manifest.webmanifest', '/sw.js', '/offline')
@@ -4105,6 +4119,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 else {}
             )
             return self.send_file(movie_video_path((query.get('movie') or [''])[0]))
+        if path == '/storage/movie-subtitles':
+            query = (
+                urllib.parse.parse_qs(self.path.partition('?')[2], max_num_fields=2)
+                if len(self.path) <= 2048
+                else {}
+            )
+            return self.movie_subtitles((query.get('movie') or [''])[0])
+        if path.startswith('/storage/movie-stream/'):
+            return self.movie_stream_file(path)
         if path == '/api/v1/automation':
             query = (
                 urllib.parse.parse_qs(self.path.partition('?')[2], max_num_fields=10)
@@ -4174,6 +4197,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             '/api/v1/automation/settings',
             '/api/v1/storage/password',
             '/api/v1/storage/eject',
+            '/api/v1/movies/prepare',
             '/api/v1/notifications/password',
         )
         if guarded and (
@@ -4216,6 +4240,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.storage_password(length)
         if self.path == '/api/v1/notifications/password':
             return self.notifications_password(length)
+        if self.path == '/api/v1/movies/prepare':
+            return self.prepare_movie(length)
         if self.path == '/api/v1/storage/eject':
             self.rfile.read(length)
             answer = eject_drive()
@@ -4933,7 +4959,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             script = "connect-src 'self'; "  # the service worker caches same-origin brand assets
         self.send_header(
             'Content-Security-Policy',
-            f"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; {script}"
+            f"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; {script}"
             "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         )
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -4964,6 +4990,50 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
         return None
 
+    def movie_subtitles(self, movie_id):
+        folder = movie_folder(movie_id)
+        path = folder and os.path.join(folder, f'{movie_id}.srt')
+        if movie_stream is None or not path or os.path.islink(path) or not os.path.isfile(path):
+            return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+        try:
+            return self.reply(200, movie_stream.subtitles(path), 'text/vtt; charset=utf-8')
+        except OSError:
+            return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+
+    def movie_stream_file(self, path):
+        """One playlist or segment of a movie prepared by POST /api/v1/movies/prepare."""
+        parts = path.removeprefix('/storage/movie-stream/').split('/')
+        found = (
+            movie_stream.stream_file(*parts)
+            if movie_stream is not None and len(parts) == 2
+            else None
+        )
+        if found is None:
+            return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+        if found.suffix == '.m3u8':
+            try:
+                body = movie_stream.playlist(found)
+            except OSError:
+                return self.reply(404, b'Not found', 'text/plain; charset=utf-8')
+            return self.reply(200, body, 'application/vnd.apple.mpegurl')
+        return self.send_file(found)
+
+    def prepare_movie(self, length):
+        """Repackage one movie for the phone's player; repeated calls report the same job."""
+        try:
+            request = json.loads(self.rfile.read(length))
+            movie_id, start = request['movie'], request['from']
+            if set(request) != {'movie', 'from'} or not isinstance(movie_id, str):
+                raise ValueError
+            if type(start) is not int or not 0 <= start <= 1_000_000:
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            return self.reply_json(400, {'status': 'invalid', 'message': 'Invalid movie.'})
+        path = movie_video_path(movie_id)
+        if path is None or movie_stream is None or not movie_stream.available():
+            return self.reply_json(404, {'status': 'unavailable', 'message': 'Movie unavailable.'})
+        return self.reply_json(200, movie_stream.prepare(path, start))
+
     def download(self, relative):
         resolved = storage_path(relative)
         return self.send_file(resolved[0] if resolved else None)
@@ -4991,6 +5061,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             start, end = selected or (0, length - 1)
             name = os.path.basename(path)
             content_type = mimetypes.guess_type(name)[0] or 'application/octet-stream'
+            if name.endswith('.m4s'):
+                content_type = 'video/mp4'  # an HLS segment
             disposition = 'inline' if content_type in INLINE_TYPES else 'attachment'
             if disposition == 'attachment':
                 content_type = 'application/octet-stream'
@@ -5005,7 +5077,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 f"{disposition}; filename*=UTF-8''{urllib.parse.quote(name)}",
             )
             self.send_header('Cache-Control', 'private, no-store')
-            self.send_header('Content-Security-Policy', "default-src 'none'; sandbox")
+            # A video opened by itself is a page whose player loads the same address: a sandbox or
+            # a policy without media-src leaves that player blank.
+            policy = (
+                "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'"
+                if content_type.startswith(('video/', 'audio/'))
+                else "default-src 'none'; sandbox"
+            )
+            self.send_header('Content-Security-Policy', policy)
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.end_headers()

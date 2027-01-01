@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseMovies } from '../../.build/web-modules/contracts/storage.js';
+import { parseMovies, parseStreamUrl } from '../../.build/web-modules/contracts/storage.js';
+import { readProgress, saveProgress, timecode } from '../../.build/web-modules/pages/movies/progress.js';
 
 const movie = (title, year, overrides = {}) => ({
   id: `${title} (${year})`,
@@ -28,7 +29,7 @@ function moviesView(overrides = {}) {
 test('movies accept the server sample and keep unknown values as null', () => {
   const view = parseMovies(moviesView());
   assert.equal(view.movies[0].posterUrl, '/storage/poster?movie=Coco%20(2017)');
-  assert.deepEqual(view.movies[1], { id: 'Up (2009)', title: 'Up', year: null, posterUrl: null, videoUrl: null, canPlayInline: false, sizeBytes: null, addedAt: null });
+  assert.deepEqual(view.movies[1], { id: 'Up (2009)', title: 'Up', year: null, posterUrl: null, videoUrl: null, canPlayInline: false, sizeBytes: null, addedAt: null, subtitlesUrl: null });
   assert.equal(view.review[0].suggestion, 'Coco (2017)');
   assert.deepEqual(parseMovies(moviesView({ isAvailable: false, movies: [], review: [], lastRun: null })).lastRun, null);
 });
@@ -49,4 +50,38 @@ test('movies reject oversized lists and texts', () => {
   assert.equal(parseMovies(moviesView({ movies: Array.from({ length: 2000 }, (_, index) => movie(`Film ${index}`, 2000)) })).movies.length, 2000);
   assert.throws(() => parseMovies(moviesView({ review: Array.from({ length: 51 }, () => ({ name: 'x', reason: 'y', suggestion: null })) })));
   assert.throws(() => parseMovies(moviesView({ review: [{ name: 'x', reason: 'y'.repeat(201), suggestion: null }] })));
+});
+
+test('a prepared movie only ever plays from this panel', () => {
+  const job = 'a'.repeat(24);
+  assert.equal(parseStreamUrl(`/storage/movie-stream/${job}/master.m3u8`), `/storage/movie-stream/${job}/master.m3u8`);
+  for (const url of [`https://example.test/storage/movie-stream/${job}/master.m3u8`, `/storage/movie-stream/${job}/../x.m3u8`, '/storage/movie-stream/a/master.m3u8', null])
+    assert.throws(() => parseStreamUrl(url));
+  assert.equal(parseMovies(moviesView()).canStream, false, 'an older panel does not offer it');
+});
+
+test('the place in a movie is kept, and forgotten at the end or after a few seconds', () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+  saveProgress('Coco (2017)', 10, 6000);
+  assert.deepEqual(readProgress(), []);
+  saveProgress('Coco (2017)', 1200.7, 6000);
+  saveProgress('Up (2009)', 90, null);
+  assert.deepEqual(
+    new Map(readProgress().map(({ id, at, duration }) => [id, [at, duration]])),
+    new Map([
+      ['Up (2009)', [90, null]],
+      ['Coco (2017)', [1200, 6000]],
+    ])
+  );
+  saveProgress('Coco (2017)', 5900, 6000);
+  assert.deepEqual(
+    readProgress().map(({ id }) => id),
+    ['Up (2009)']
+  );
+  store.set('leon-movie-progress', '[{"id":1}]');
+  assert.deepEqual(readProgress(), [], 'a damaged store reads as empty');
+  assert.equal(timecode(3725), '1:02:05');
+  assert.equal(timecode(245), '4:05');
+  delete globalThis.localStorage;
 });

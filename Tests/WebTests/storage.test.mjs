@@ -5,7 +5,7 @@ import test from 'node:test';
 import { chromium, webkit } from 'playwright';
 
 const directory = new URL('../../deploy/leon-home/files/usr/local/lib/leon-overview/web/dist/', import.meta.url);
-const policy = "default-src 'none'; style-src 'self'; script-src 'nonce-fixture' 'strict-dynamic'; connect-src 'self'; worker-src 'self'; img-src 'self' data:";
+const policy = "default-src 'none'; style-src 'self'; script-src 'nonce-fixture' 'strict-dynamic'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; media-src 'self' blob:";
 const shell = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/leon.css"></head><body><div id="app" class="app"></div><script type="module" nonce="fixture" src="/assets/leon.js"></script></body></html>`;
 const session = { login: 'owner@example.test', node: 'leon-test', actionToken: 'token-fixture', features: { automation: true, storage: true, updates: false } };
 const GB = 2 ** 30;
@@ -149,7 +149,7 @@ async function start(browserType, handlers = {}) {
       const name = pathname.slice('/assets/'.length);
       return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL(name, directory)) });
     }
-    if (pathname.startsWith('/storage')) return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': policy }, body: shell });
+    if (/^\/(storage|movies)/.test(pathname)) return route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': policy }, body: shell });
     return route.fulfill({ status: 404 });
   });
   return {
@@ -289,7 +289,10 @@ for (const browserType of [chromium, webkit]) {
 
   appTest(browserType, `${browserType.name()} folders push as pages and Back restores titles and scroll`, async app => {
     await app.page.goto('https://leon.test/storage/files');
-    await app.page.getByRole('link', { name: /^Movies/ }).click();
+    await app.page
+      .locator('main')
+      .getByRole('link', { name: /^Movies/ })
+      .click();
     await app.page.getByRole('link', { name: /^Action/ }).waitFor();
     assert.equal(locationOf(app.page), '/storage/files?path=Movies');
     assert.equal(await title(app.page), 'Movies');
@@ -399,9 +402,9 @@ for (const browserType of [chromium, webkit]) {
 
   appTest(browserType, `${browserType.name()} movies show the newest poster first, filter by title and open a playable detail`, async app => {
     await app.page.goto('https://leon.test/storage');
-    await app.page.getByRole('link', { name: /^Movies/ }).click();
+    await app.page.locator('.tabbar').getByRole('link', { name: 'Movies' }).click();
     await app.page.locator('.movie-rail-counter', { hasText: '1 / 2' }).waitFor();
-    assert.equal(locationOf(app.page), '/storage/movies');
+    assert.equal(locationOf(app.page), '/movies');
     assert.equal(await app.page.locator('.movie-rail-title').textContent(), 'Película rara');
     assert.equal(await app.page.locator('.movie-slide.is-active .poster-placeholder').count(), 1);
     assert.equal(await app.page.getByText('coco.final.mkv').count(), 1);
@@ -409,15 +412,20 @@ for (const browserType of [chromium, webkit]) {
     await app.page.getByRole('searchbox', { name: 'Search movies' }).fill('pelicula');
     await app.page.clock.runFor(400);
     await app.page.locator('.movie-count', { hasText: '1 of 2 movies' }).waitFor();
-    await app.page.locator('.movie-grid').getByRole('button', { name: 'Película rara (2001)' }).click();
+    await app.page.locator('.movie-grid').getByRole('link', { name: 'Película rara (2001)' }).click();
     assert.equal(await app.page.getByRole('link', { name: 'Download movie' }).getAttribute('href'), `/storage/movie-video?movie=${encodeURIComponent('Película rara (2001)')}`);
-    await app.page.keyboard.press('Escape');
-    await app.page.clock.runFor(100);
-    await app.page.locator('dialog.sheet').waitFor({ state: 'detached' });
-    await app.page.getByRole('searchbox', { name: 'Search movies' }).fill('');
+    assert.match(await app.page.getByRole('link', { name: 'Open in VLC' }).getAttribute('href'), /^vlc-x-callback:\/\/x-callback-url\/stream\?url=https%3A%2F%2Fleon\.test%2Fstorage%2Fmovie-video/);
+    assert.equal(await app.page.getByRole('button', { name: 'Play' }).count(), 0, 'this node cannot repackage an MKV');
+    await app.page.locator('.nav-back').click();
+    const search = app.page.getByRole('searchbox', { name: 'Search movies' });
+    assert.equal(await search.inputValue(), 'pelicula', 'coming back keeps the search');
+    await search.fill('');
     await app.page.clock.runFor(400);
-    await app.page.locator('.movie-grid').getByRole('button', { name: 'Coco (2017)' }).click();
-    assert.equal(await app.page.getByRole('link', { name: 'Play' }).getAttribute('href'), `/storage/movie-video?movie=${encodeURIComponent('Coco (2017)')}`);
+    await app.page.locator('.movie-grid').getByRole('link', { name: 'Coco (2017)' }).click();
+    assert.equal(new URL(app.page.url()).searchParams.get('movie'), 'Coco (2017)');
+    const requested = app.page.waitForRequest(request => request.url().includes('/storage/movie-video'));
+    await app.page.getByRole('button', { name: 'Play' }).click();
+    assert.equal(new URL((await requested).url()).searchParams.get('movie'), 'Coco (2017)');
     assert.equal(await app.page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
     assert.deepEqual(app.errors, []);
   });
@@ -426,7 +434,7 @@ for (const browserType of [chromium, webkit]) {
     browserType,
     `${browserType.name()} movies explain a disconnected drive`,
     async app => {
-      await app.page.goto('https://leon.test/storage/movies');
+      await app.page.goto('https://leon.test/movies');
       await app.page.getByText('Drive not connected').waitFor();
       assert.deepEqual(app.errors, []);
     },

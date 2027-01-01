@@ -1,66 +1,28 @@
-import { type Movie, type MoviesView, parseMovies } from '../../contracts/storage.js';
-import { readGetJson } from '../../core/api.js';
+import type { Movie, MoviesView } from '../../contracts/storage.js';
 import { append, type Child, h } from '../../core/dom.js';
-import { ago, bytes } from '../../core/format.js';
+import { ago } from '../../core/format.js';
 import type { PageView, RouteContext } from '../../core/router.js';
 import { serverText, t } from '../../i18n/index.js';
 import { emptyState } from '../../ui/empty.js';
 import { section } from '../../ui/section.js';
-import { openSheet, type Sheet } from '../../ui/sheet.js';
 import { skeleton } from '../../ui/skeleton.js';
-import { linkButton } from './linkButton.js';
+import { lastLibrary, loadLibrary, poster, posterLink, watchPath } from './library.js';
+import { type Progress, readProgress, timecode } from './progress.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MAX_QUERY = 80;
 const FEATURED_COUNT = 12;
-// 2000 movies with long names and paths stay well under this; the default 1 MiB does not.
-const MAX_RESPONSE_BYTES = 4 * 1_048_576;
+/** The search survives opening a movie and coming back. */
+let lastQuery = '';
 
-function movieLabel(movie: Movie): string {
-  return movie.year === null ? movie.title : `${movie.title} (${movie.year})`;
-}
 /** Case- and accent-insensitive, so "pelicula" finds "Película". */
 function searchKey(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-function placeholder(movie: Movie): HTMLElement {
-  return h('div', { className: 'poster-placeholder', attrs: { 'aria-hidden': 'true' } }, [
-    h('span', { className: 'poster-placeholder-title', text: movie.title }),
-    movie.year === null ? null : h('span', { className: 'poster-placeholder-year', text: String(movie.year) }),
-  ]);
-}
-/** A fixed 2:3 box: the poster when there is one, else (or when it fails to load) a titled placeholder. */
-function poster(movie: Movie, isEager = false): HTMLElement {
-  if (movie.posterUrl === null) return h('div', { className: 'poster' }, [placeholder(movie)]);
-  const image = h('img', { attrs: { src: movie.posterUrl, alt: '', loading: isEager ? 'eager' : 'lazy', decoding: 'async', width: '342', height: '513' } });
-  image.addEventListener('error', () => image.replaceWith(placeholder(movie)), { once: true });
-  return h('div', { className: 'poster' }, [image]);
-}
-
-function openDetail(movie: Movie): Sheet {
-  const facts = [movie.year === null ? null : String(movie.year), movie.sizeBytes === null ? null : bytes(movie.sizeBytes)].filter(Boolean).join(' · ');
-  let action: Array<Child>;
-  if (movie.videoUrl === null) action = [h('p', { className: 'note', text: t('No video file in this folder yet.') })];
-  else if (movie.canPlayInline) action = [h('div', { className: 'buttons' }, [linkButton(t('Play'), movie.videoUrl, 'primary')])];
-  else
-    action = [
-      h('div', { className: 'buttons' }, [linkButton(t('Download movie'), movie.videoUrl, 'primary')]),
-      h('p', { className: 'note', text: t('This format does not play in the browser. Open the download in VLC or a similar app.') }),
-    ];
-  return openSheet({
-    title: movie.title,
-    content: [h('div', { className: 'movie-detail' }, [poster(movie, true), facts ? h('p', { className: 'movie-detail-facts', text: facts }) : null, ...action])],
-  });
-}
-
 /** Swipeable row of the newest movies; CSS scroll-snap does the gesture, this only tracks the centred poster. */
-function featured(movies: ReadonlyArray<Movie>, onSelect: (movie: Movie) => void): HTMLElement {
-  const slides = movies.map(movie =>
-      h('li', { className: 'movie-slide' }, [
-        h('button', { className: 'movie-button', attrs: { 'type': 'button', 'aria-label': movieLabel(movie) }, on: { click: () => onSelect(movie) } }, [poster(movie, true)]),
-      ])
-    ),
+function featured(movies: ReadonlyArray<Movie>): HTMLElement {
+  const slides = movies.map(movie => h('li', { className: 'movie-slide' }, [posterLink(movie, true)])),
     rail = h('ul', { className: 'movie-rail', attrs: { 'aria-label': t('Recently added') } }, slides),
     title = h('p', { className: 'movie-rail-title' }),
     year = h('span', { className: 'movie-rail-year' }),
@@ -94,21 +56,46 @@ function featured(movies: ReadonlyArray<Movie>, onSelect: (movie: Movie) => void
   return h('div', { className: 'movie-featured' }, [rail, h('div', { className: 'movie-rail-caption' }, [h('div', { className: 'movie-rail-name' }, [title, year]), counter])]);
 }
 
+/** Movies left half way on this device, newest first. */
+export function continueWatching(movies: ReadonlyArray<Movie>, entries: ReadonlyArray<Progress>): HTMLElement | null {
+  const rows = entries.flatMap(entry => {
+    const movie = movies.find(item => item.id === entry.id);
+    return movie === undefined ? [] : [{ entry, movie }];
+  });
+  return rows.length === 0 ? null : section({ title: t('Continue watching') }, [progressRail(rows.slice(0, 8))]);
+}
+export function progressRail(rows: ReadonlyArray<{ entry: Progress; movie: Pick<Movie, 'title' | 'year' | 'posterUrl'> }>): HTMLElement {
+  return h(
+    'ul',
+    { className: 'resume-rail' },
+    rows.map(({ entry, movie }) => {
+      const bar = h('i', { className: 'resume-bar', attrs: { 'aria-hidden': 'true' } });
+      bar.style.setProperty('--seen', String(entry.duration === null ? 0 : Math.min(1, entry.at / entry.duration)));
+      return h('li', {}, [
+        h('a', { className: 'resume', attrs: { href: watchPath(entry.id) } }, [
+          poster(movie, true),
+          h('span', { className: 'resume-body' }, [
+            h('span', { className: 'resume-title', text: movie.title }),
+            h('span', { className: 'resume-time', text: entry.duration === null ? timecode(entry.at) : t('{0} left', timecode(entry.duration - entry.at)) }),
+            entry.duration === null ? null : bar,
+          ]),
+        ]),
+      ]);
+    })
+  );
+}
+
 interface Grid {
   element: HTMLElement;
   /** Shows only the titles that contain the query; returns how many are shown. */
   filter(query: string): number;
 }
 /** Every card is built once into one fragment; search only toggles `hidden`, so images never reload. */
-function grid(movies: ReadonlyArray<Movie>, onSelect: (movie: Movie) => void): Grid {
+function grid(movies: ReadonlyArray<Movie>): Grid {
   const fragment = document.createDocumentFragment(),
     cards = movies.map(movie => {
       const card = h('li', { className: 'movie-card' }, [
-        h('button', { className: 'movie-button', attrs: { 'type': 'button', 'aria-label': movieLabel(movie) }, on: { click: () => onSelect(movie) } }, [
-          poster(movie),
-          h('span', { className: 'movie-card-title', text: movie.title }),
-          movie.year === null ? null : h('span', { className: 'movie-card-year', text: String(movie.year) }),
-        ]),
+        posterLink(movie, false, [h('span', { className: 'movie-card-title', text: movie.title }), movie.year === null ? null : h('span', { className: 'movie-card-year', text: String(movie.year) })]),
       ]);
       fragment.append(card);
       return { card, key: searchKey(movie.title) };
@@ -162,7 +149,6 @@ function newestFirst(movies: ReadonlyArray<Movie>): Array<Movie> {
 export function renderMovies(context: RouteContext): PageView {
   let pending: AbortController | null = null,
     timer: ReturnType<typeof setTimeout> | undefined,
-    sheet: Sheet | null = null,
     current: Grid | null = null,
     hasAnswer = false;
 
@@ -185,13 +171,11 @@ export function renderMovies(context: RouteContext): PageView {
     refresh = h('button', { className: 'link-button', text: t('Refresh'), attrs: { type: 'button' }, on: { click: () => void load() } });
   context.setTrailing(refresh);
 
-  function select(movie: Movie): void {
-    sheet = openDetail(movie);
-  }
   function applySearch(): void {
     clearTimeout(timer);
     if (current === null) return;
-    const query = input.value.trim().slice(0, MAX_QUERY),
+    lastQuery = input.value;
+    const query = lastQuery.trim().slice(0, MAX_QUERY),
       shown = current.filter(query);
     noMatch.hidden = shown > 0;
     count.textContent = query === '' ? t('{0} movies', shown) : t('{0} of {1} movies', shown, current.element.childElementCount);
@@ -203,20 +187,23 @@ export function renderMovies(context: RouteContext): PageView {
     const controller = new AbortController();
     pending = controller;
     try {
-      const view = parseMovies(await readGetJson('/leon/v1/movies', AbortSignal.any([context.signal, controller.signal]), MAX_RESPONSE_BYTES));
+      const view = await loadLibrary(AbortSignal.any([context.signal, controller.signal]));
       if (controller.signal.aborted) return;
-      body.replaceChildren();
-      append(body, show(view));
-      hasAnswer = true;
-      applySearch();
+      paint(view);
     } catch {
       if (controller.signal.aborted || context.signal.aborted) return;
-      current = null;
+      if (current !== null) return; // the library on screen is still the last good answer
       hasAnswer = true;
       body.replaceChildren(emptyState({ title: t('LEÓN Home is not answering'), detail: t('Check that this phone is connected to Tailscale, then tap Refresh.') }));
     } finally {
       if (pending === controller) pending = null;
     }
+  }
+  function paint(view: MoviesView): void {
+    body.replaceChildren();
+    append(body, show(view));
+    hasAnswer = true;
+    applySearch();
   }
   function show(view: MoviesView): Array<Child> {
     current = null;
@@ -224,8 +211,8 @@ export function renderMovies(context: RouteContext): PageView {
     const review = view.review.length ? reviewSection(view.review) : null,
       meta = view.lastRun === null ? null : lastRunLine(view.lastRun);
     if (view.movies.length === 0) return [emptyState({ title: t('No movies yet'), detail: t('Add one folder per movie to {0} on the drive.', view.folder) }), meta, review];
-    current = grid(view.movies, select);
-    return [featured(newestFirst(view.movies), select), meta, section({ title: t('All movies') }, [form, count, current.element, noMatch]), review];
+    current = grid(view.movies);
+    return [continueWatching(view.movies, readProgress()), featured(newestFirst(view.movies)), meta, section({ title: t('All movies') }, [form, count, current.element, noMatch]), review];
   }
 
   input.addEventListener('input', () => {
@@ -238,14 +225,17 @@ export function renderMovies(context: RouteContext): PageView {
     else if (!hasAnswer) void load();
   }
   document.addEventListener('visibilitychange', onVisibility);
-  void load();
+  input.value = lastQuery;
+  const known = lastLibrary();
+  if (known !== null) paint(known);
+  // Coming back from a movie keeps the same posters in place; Refresh reads the drive again.
+  if (known === null) void load();
   return {
     element: h('div', { className: 'page' }, [body]),
     dispose() {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       pending?.abort();
-      sheet?.close();
     },
   };
 }

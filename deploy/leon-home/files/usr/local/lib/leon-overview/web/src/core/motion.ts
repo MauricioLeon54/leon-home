@@ -77,3 +77,16 @@ export function bindDisclosures(root: Document | HTMLElement = document): void {
     setDisclosure(item, item.getAttribute('data-open') !== 'true');
   });
 }
+
+/** First paint of a page: its parts rise one after the other, once. Refreshes never animate. */
+export function enter(container: HTMLElement): void {
+  if (reducedMotion()) return;
+  for (const [index, child] of [...container.children].entries()) {
+    if (!(child instanceof HTMLElement)) continue;
+    child.style.setProperty('--order', String(Math.min(index, 7)));
+    child.classList.add('is-arriving');
+    child.addEventListener('animationend', event => {
+      if (event.target === child) child.classList.remove('is-arriving');
+    });
+  }
+}
